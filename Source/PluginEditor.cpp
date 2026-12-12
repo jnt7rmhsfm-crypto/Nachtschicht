@@ -1,0 +1,493 @@
+#include "PluginEditor.h"
+
+namespace ui
+{
+using namespace juce;
+
+// =============================================================================
+LookAndFeel::LookAndFeel()
+{
+    setColour (Slider::textBoxTextColourId, col::dim);
+    setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    setColour (Label::textColourId, col::text);
+    setColour (ComboBox::backgroundColourId, col::panelHi);
+    setColour (ComboBox::outlineColourId, col::line);
+    setColour (ComboBox::textColourId, col::text);
+    setColour (ComboBox::arrowColourId, col::dim);
+    setColour (PopupMenu::backgroundColourId, col::panelHi);
+    setColour (PopupMenu::textColourId, col::text);
+    setColour (PopupMenu::highlightedBackgroundColourId, col::accent);
+    setColour (PopupMenu::highlightedTextColourId, Colours::white);
+    setColour (TextButton::buttonColourId, col::panelHi);
+    setColour (TextButton::textColourOffId, col::text);
+    setColour (TextButton::textColourOnId, Colours::white);
+    setColour (TextEditor::backgroundColourId, col::panelHi);
+    setColour (TextEditor::textColourId, col::text);
+    setColour (TextEditor::outlineColourId, col::line);
+    setColour (TextEditor::focusedOutlineColourId, col::dim);
+    setColour (CaretComponent::caretColourId, col::cold);
+}
+
+void LookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s)
+{
+    auto b = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
+    const float r = jmin (b.getWidth(), b.getHeight()) * 0.5f;
+    const auto c = b.getCentre();
+    const float ang = a0 + pos * (a1 - a0);
+    const bool big = s.getProperties()["big"];
+    const float t = big ? 3.5f : 2.5f;
+
+    Path track; track.addCentredArc (c.x, c.y, r - t, r - t, 0, a0, a1, true);
+    g.setColour (col::line);
+    g.strokePath (track, PathStrokeType (t, PathStrokeType::curved, PathStrokeType::rounded));
+
+    Path val; val.addCentredArc (c.x, c.y, r - t, r - t, 0, a0, ang, true);
+    g.setColour (big ? col::accent : col::cold.withAlpha (s.isEnabled() ? 0.9f : 0.3f));
+    g.strokePath (val, PathStrokeType (t, PathStrokeType::curved, PathStrokeType::rounded));
+
+    const float kr = r - t * 3.0f;
+    g.setColour (col::panelHi);
+    g.fillEllipse (c.x - kr, c.y - kr, kr * 2, kr * 2);
+    Path p; p.addRoundedRectangle (-1.2f, -kr + 2.0f, 2.4f, kr * 0.55f, 1.2f);
+    g.setColour (col::text);
+    g.fillPath (p, AffineTransform::rotation (ang).translated (c));
+}
+
+void LookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = b.getToggleState();
+    auto base = on ? col::accent : col::panelHi;
+    if (b.getProperties()["hero"]) base = col::accent;
+    if (over) base = base.brighter (0.12f);
+    if (down) base = base.darker (0.2f);
+    g.setColour (base);
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (col::line);
+    if (! on && ! (bool) b.getProperties()["hero"]) g.drawRoundedRectangle (r, 4.0f, 1.0f);
+}
+
+void LookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (1.0f);
+    const bool on = b.getToggleState();
+    g.setColour (on ? col::accent.withAlpha (0.9f) : (over ? col::panelHi.brighter (0.1f) : col::panelHi));
+    g.fillRoundedRectangle (r, 4.0f);
+    if (! on) { g.setColour (col::line); g.drawRoundedRectangle (r, 4.0f, 1.0f); }
+    g.setColour (on ? Colours::white : col::dim);
+    g.setFont (FontOptions (12.0f, Font::bold));
+    g.drawText (b.getButtonText(), r, Justification::centred);
+}
+
+void LookAndFeel::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox&)
+{
+    auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
+    g.setColour (col::panelHi); g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (col::line);    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    Path a; const float cx = (float) w - 12.0f, cy = (float) h * 0.5f;
+    a.addTriangle (cx - 4, cy - 2, cx + 4, cy - 2, cx, cy + 3);
+    g.setColour (col::dim); g.fillPath (a);
+}
+
+// =============================================================================
+Knob::Knob (AudioProcessorValueTreeState& s, const String& id, const String& text, bool isBig) : big (isBig)
+{
+    slider.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    slider.setTextBoxStyle (Slider::TextBoxBelow, false, 70, 14);
+    slider.getProperties().set ("big", isBig);
+    auto* param = s.getParameter (id);
+    slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+    slider.setColour (Slider::textBoxTextColourId, col::dim);
+    slider.setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+    slider.setColour (Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+    slider.setColour (Slider::textBoxHighlightColourId, col::accent.withAlpha (0.4f));
+    addAndMakeVisible (slider);
+    label.setText (text, dontSendNotification);
+    label.setJustificationType (Justification::centred);
+    label.setFont (FontOptions (big ? 14.0f : 11.0f, Font::bold));
+    label.setColour (Label::textColourId, big ? col::cold : col::text);
+    addAndMakeVisible (label);
+    att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (s, id, slider);
+
+    // readable values: %, Hz/kHz, ms/s, dB, semitones
+    const String unit = param->getLabel();
+    const auto range = param->getNormalisableRange();
+    const bool isInt = dynamic_cast<AudioParameterInt*> (param) != nullptr;
+    slider.textFromValueFunction = [unit, range, isInt] (double v) -> String
+    {
+        if (isInt) return String ((int) std::round (v));
+        if (unit == "Hz") return v >= 1000.0 ? String (v / 1000.0, 1) + " kHz" : String ((int) std::round (v)) + " Hz";
+        if (unit == "s")  return v < 1.0 ? String ((int) std::round (v * 1000.0)) + " ms" : String (v, 2) + " s";
+        if (unit == "dB") return String (v, 1) + " dB";
+        if (unit == "ct") return String (v, 1) + " ct";
+        if (range.start == 0.0f && range.end == 1.0f) return String ((int) std::round (v * 100.0)) + " %";
+        return String (v, 2);
+    };
+    slider.valueFromTextFunction = [unit] (const String& t)
+    {
+        double v = t.retainCharacters ("0123456789.-").getDoubleValue();
+        if (t.containsIgnoreCase ("khz")) v *= 1000.0;
+        else if (t.containsIgnoreCase ("ms")) v /= 1000.0;
+        else if (t.contains ("%")) v /= 100.0;
+        return v;
+    };
+    slider.updateText();
+}
+
+void Knob::resized()
+{
+    auto r = getLocalBounds();
+    label.setBounds (r.removeFromTop (big ? 18 : 14));
+    slider.setBounds (r);
+}
+
+Choice::Choice (AudioProcessorValueTreeState& s, const String& id, const String& text)
+{
+    box.addItemList (s.getParameter (id)->getAllValueStrings(), 1);
+    addAndMakeVisible (box);
+    label.setText (text, dontSendNotification);
+    label.setJustificationType (Justification::centred);
+    label.setFont (FontOptions (11.0f, Font::bold));
+    addAndMakeVisible (label);
+    att = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, id, box);
+}
+
+void Choice::resized()
+{
+    auto r = getLocalBounds();
+    label.setBounds (r.removeFromTop (14));
+    r.removeFromTop (4);
+    box.setBounds (r.removeFromTop (24).reduced (2, 0));
+}
+
+Toggle::Toggle (AudioProcessorValueTreeState& s, const String& id, const String& text)
+{
+    button.setButtonText (text);
+    addAndMakeVisible (button);
+    att = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (s, id, button);
+}
+
+// =============================================================================
+void PatternView::refresh()
+{
+    auto p = proc.getPattern();
+    const int s = proc.uiStep.load();
+    if (p != pattern || s != step) { pattern = p; step = s; repaint(); }
+}
+
+void PatternView::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (col::bg);
+    g.fillRoundedRectangle (r, 6.0f);
+
+    const float w = r.getWidth() / (float) ns::patternSteps;
+    for (int i = 0; i <= ns::patternSteps; i += 4)
+    {
+        g.setColour (i % 16 == 0 ? col::line.brighter (0.3f) : col::line.withAlpha (0.5f));
+        g.drawVerticalLine ((int) (r.getX() + i * w), r.getY() + 4, r.getBottom() - 4);
+    }
+    g.setColour (col::dim);
+    g.setFont (FontOptions (10.0f));
+    for (int b = 0; b < 8; ++b)
+        g.drawText (String (b + 1), (int) (r.getX() + b * 16 * w + 4), (int) r.getY() + 2, 20, 12, Justification::left);
+
+    if (step >= 0)
+    {
+        g.setColour (col::accent.withAlpha (0.18f));
+        g.fillRect (r.getX() + step * w, r.getY(), w, r.getHeight());
+    }
+
+    if (pattern == nullptr || pattern->notes.empty())
+    {
+        g.setColour (col::dim);
+        g.drawText ("Wuerfeln fuer eine neue Melodie", r, Justification::centred);
+        return;
+    }
+
+    const auto gp = ns::readGen (proc.apvts);
+    const auto role = proc.effectiveRole();
+    int lo = 127, hi = 0;
+    for (auto& n : pattern->notes)
+    {
+        const int pch = ns::notePitch (n, role, gp.key, gp.scale, gp.octave, 0);
+        lo = jmin (lo, pch); hi = jmax (hi, pch);
+    }
+    lo -= 2; hi += 2;
+    const float rowH = (r.getHeight() - 20.0f) / (float) jmax (1, hi - lo);
+
+    for (auto& n : pattern->notes)
+    {
+        const int pch = ns::notePitch (n, role, gp.key, gp.scale, gp.octave, 0);
+        const float y = r.getBottom() - 6.0f - (float) (pch - lo) * rowH;
+        Rectangle<float> nr (r.getX() + n.step * w + 0.5f, y - jmax (3.0f, rowH) * 0.5f, jmax (2.0f, n.length * w - 1.0f), jmax (3.0f, rowH * 0.9f));
+        const bool playing = step >= n.step && step < n.step + n.length;
+        g.setColour (playing ? Colours::white : (n.accent ? col::accent : col::cold.withAlpha (0.8f * n.velocity + 0.2f)));
+        g.fillRoundedRectangle (nr, 1.5f);
+    }
+}
+
+// =============================================================================
+DragTile::DragTile (String t, String s, std::function<File()> m) : title (std::move (t)), sub (std::move (s)), make (std::move (m))
+{
+    setMouseCursor (MouseCursor::DraggingHandCursor);
+}
+
+void DragTile::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (isMouseOver() || dragging ? col::panelHi.brighter (0.15f) : col::panelHi);
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (dragging ? col::accent : col::line);
+    g.drawRoundedRectangle (r, 6.0f, 1.2f);
+    g.setColour (col::cold);
+    g.setFont (FontOptions (15.0f, Font::bold));
+    g.drawText (title, r.withTrimmedBottom (r.getHeight() * 0.45f).withTrimmedLeft (14), Justification::bottomLeft);
+    g.setColour (col::dim);
+    g.setFont (FontOptions (11.0f));
+    g.drawText (sub, r.withTrimmedTop (r.getHeight() * 0.55f).withTrimmedLeft (14), Justification::topLeft);
+}
+
+void DragTile::mouseDrag (const MouseEvent& e)
+{
+    if (dragging || e.getDistanceFromDragStart() < 6) return;
+    dragging = true;
+    repaint();
+    auto f = make();
+    if (f.existsAsFile())
+        DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this, [this] { dragging = false; repaint(); });
+    else
+        dragging = false;
+}
+
+// =============================================================================
+MainView::MainView (NachtschichtProcessor& p)
+    : proc (p),
+      genOn (p.apvts, "genOn", "AUTO"), lockSound (p.apvts, "lockSound", "Sound"), lockKey (p.apvts, "lockKey", "Tonart"),
+      lockRhythm (p.apvts, "lockRhythm", "Rhythmus"), lockNotes (p.apvts, "lockNotes", "Toene"),
+      key (p.apvts, "key", "TONART"), scale (p.apvts, "scale", "SKALA"), groove (p.apvts, "groove", "GROOVE"), role (p.apvts, "role", "ROLLE"),
+      density (p.apvts, "density", "Dichte"), swing (p.apvts, "swing", "Swing"), octave (p.apvts, "octave", "Oktave"),
+      patternView (p),
+      midiTile ("MIDI ziehen", "8 Takte in den Piano Roll", [&p] { return p.exportMidi(); }),
+      wavTile ("WAV ziehen", "8 Takte als Audio in die Playlist", [&p] { return p.renderWav(); })
+{
+    setLookAndFeel (&lnf);
+
+    // --- browser
+    for (auto* c : { &category, &presetBox }) addAndMakeVisible (c);
+    category.addItem ("Alle Sounds", 1);
+    category.addItem ("Favoriten", 2);
+    int id = 3;
+    for (auto& c : ns::presetCategories()) category.addItem (c, id++);
+    category.setSelectedId (1, dontSendNotification);
+    category.onChange = [this] { rebuildPresetList(); };
+    presetBox.onChange = [this]
+    {
+        const int i = presetBox.getSelectedItemIndex();
+        if (i >= 0 && i < listed.size() && listed[i] != proc.getPresetIndex()) { proc.loadPreset (listed[i]); shownPreset = -1; }
+    };
+    search.setTextToShowWhenEmpty ("Suche ...", col::dim);
+    search.onTextChange = [this] { rebuildPresetList(); };
+    addAndMakeVisible (search);
+
+    for (auto* b : { &prevBtn, &nextBtn, &favBtn, &randBtn, &previewBtn }) addAndMakeVisible (b);
+    prevBtn.onClick = [this] { stepPreset (-1); };
+    nextBtn.onClick = [this] { stepPreset (1); };
+    favBtn.onClick  = [this] { proc.toggleFavourite (proc.getPresetIndex()); shownPreset = -1; if (category.getSelectedId() == 2) rebuildPresetList(); };
+    randBtn.onClick = [this]
+    {
+        const int cid = category.getSelectedId();
+        proc.randomPreset (cid >= 3 ? category.getText() : String());
+    };
+    previewBtn.setClickingTogglesState (true);
+    previewBtn.onClick = [this] { proc.preview = previewBtn.getToggleState(); };
+
+    // --- generator
+    diceBtn.getProperties().set ("hero", true);
+    diceBtn.onClick = [this] { proc.dice(); };
+    mutateBtn.onClick = [this] { proc.mutate(); };
+    undoBtn.onClick = [this] { proc.undo(); };
+    for (Component* c : std::initializer_list<Component*> { &diceBtn, &mutateBtn, &undoBtn, &genOn, &lockSound, &lockKey, &lockRhythm, &lockNotes,
+                                                             &key, &scale, &groove, &role, &density, &swing, &octave, &patternView, &midiTile, &wavTile })
+        addAndMakeVisible (c);
+
+    // --- sound sections: { title, { param ids } }
+    struct Def { const char* title; std::vector<std::pair<const char*, const char*>> items; };
+    const std::vector<std::vector<Def>> rows {
+        { { "OSZILLATOREN", { { "osc1Wave", "Osc 1" }, { "osc2Wave", "Osc 2" }, { "osc2Semi", "Halbton" }, { "osc2Detune", "Detune" }, { "oscMix", "Mix" }, { "pulseWidth", "Puls" }, { "subLevel", "Sub" }, { "noiseLevel", "Noise" } } },
+          { "UNISON & VOKAL", { { "unison", "Stimmen" }, { "uniDetune", "Detune" }, { "uniWidth", "Breite" }, { "vowel", "Vokal" }, { "formant", "Formant" } } } },
+        { { "FILTER", { { "filterType", "Typ" }, { "cutoff", "CUTOFF" }, { "reso", "Resonanz" }, { "envAmt", "Env" }, { "drive", "Drive" }, { "keyTrack", "Key" } } },
+          { "FILTER-HUELLKURVE", { { "fA", "A" }, { "fD", "D" }, { "fS", "S" }, { "fR", "R" } } },
+          { "LAUTSTAERKE-HUELLKURVE", { { "aA", "A" }, { "aD", "D" }, { "aS", "S" }, { "aR", "R" } } } },
+        { { "SPIEL", { { "polyMode", "Modus" }, { "glide", "Glide" }, { "accent", "Akzent" }, { "velSens", "Velocity" } } },
+          { "LFO", { { "lfoRate", "Rate" }, { "lfoShape", "Form" }, { "lfoTarget", "Ziel" }, { "lfoDepth", "Tiefe" } } },
+          { "MAKROS", { { "mDark", "DARK" }, { "mGrit", "GRIT" }, { "mSpace", "SPACE" }, { "mMove", "MOVEMENT" } } } },
+        { { "EFFEKTE", { { "sat", "Saettig." }, { "crush", "Crush" }, { "chorus", "Chorus" }, { "delayMix", "Delay" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" },
+                         { "reverbMix", "Hall" }, { "reverbSize", "Groesse" }, { "pump", "Sidechain" }, { "width", "Breite" }, { "volume", "Volume" } } } } };
+
+    const int top = 344, rowH = 94, cellW = 76, gap = 18;
+    for (size_t ri = 0; ri < rows.size(); ++ri)
+    {
+        int x = 12;
+        const int y = top + (int) ri * rowH;
+        for (auto& sec : rows[ri])
+        {
+            const int startX = x;
+            for (auto& [pid, text] : sec.items)
+            {
+                Component* c = nullptr;
+                const bool isChoice = dynamic_cast<AudioParameterChoice*> (proc.apvts.getParameter (pid)) != nullptr;
+                const bool big = String (pid) == "cutoff";
+                if (isChoice) c = soundControls.add (new Choice (proc.apvts, pid, text));
+                else          c = soundControls.add (new Knob (proc.apvts, pid, text, big));
+                addAndMakeVisible (c);
+                const int w = isChoice ? cellW + 14 : (big ? cellW + 20 : cellW);
+                layout.push_back ({ c, isChoice ? Rectangle<int> (x, y + 22, w, 44) : Rectangle<int> (x, y + 14, w, rowH - 16) });
+                x += w;
+            }
+            sections.push_back ({ sec.title, Rectangle<int> (startX - 6, y, x - startX + 12, rowH - 4) });
+            x += gap;
+        }
+    }
+
+    rebuildPresetList();
+    startTimerHz (30);
+}
+
+MainView::~MainView() { setLookAndFeel (nullptr); }
+
+void MainView::rebuildPresetList()
+{
+    const auto& lib = ns::presetLibrary();
+    const int cid = category.getSelectedId();
+    const auto cat = category.getText();
+    const auto q = search.getText().trim();
+    listed.clear();
+    presetBox.clear (dontSendNotification);
+    for (size_t i = 0; i < lib.size(); ++i)
+    {
+        const auto& p = lib[i];
+        if (cid == 2 && ! proc.isFavourite ((int) i)) continue;
+        if (cid >= 3 && p.category != cat) continue;
+        if (q.isNotEmpty() && ! p.name.containsIgnoreCase (q) && ! p.category.containsIgnoreCase (q)) continue;
+        listed.add ((int) i);
+        presetBox.addItem ((proc.isFavourite ((int) i) ? "* " : "") + p.name, listed.size());
+    }
+    shownPreset = -1;
+    selectPresetInList();
+}
+
+void MainView::selectPresetInList()
+{
+    const int cur = proc.getPresetIndex();
+    if (cur == shownPreset) return;
+    shownPreset = cur;
+    const int idx = listed.indexOf (cur);
+    if (idx >= 0) presetBox.setSelectedItemIndex (idx, dontSendNotification);
+    else presetBox.setText (ns::presetLibrary()[(size_t) cur].name, dontSendNotification);
+    favBtn.setToggleState (proc.isFavourite (cur), dontSendNotification);
+}
+
+void MainView::stepPreset (int delta)
+{
+    if (listed.isEmpty()) return;
+    int idx = listed.indexOf (proc.getPresetIndex());
+    idx = idx < 0 ? 0 : (idx + delta + listed.size()) % listed.size();
+    proc.loadPreset (listed[idx]);
+}
+
+void MainView::timerCallback()
+{
+    patternView.refresh();
+    selectPresetInList();
+    undoBtn.setEnabled (true);
+}
+
+void MainView::paint (Graphics& g)
+{
+    g.fillAll (col::bg);
+
+    // header
+    g.setColour (col::panel);
+    g.fillRect (0, 0, getWidth(), 56);
+    g.setColour (col::cold);
+    g.setFont (FontOptions (26.0f, Font::bold));
+    g.drawText ("NACHTSCHICHT", 16, 10, 260, 36, Justification::centredLeft);
+    g.setColour (col::accent);
+    g.fillRect (16, 44, 36, 2);
+
+    // generator panel
+    g.setColour (col::panel);
+    g.fillRoundedRectangle (8.0f, 64.0f, (float) getWidth() - 16.0f, 268.0f, 8.0f);
+    g.setColour (col::dim);
+    g.setFont (FontOptions (11.0f, Font::bold));
+    g.drawText ("MELODIE-GENERATOR", 20, 70, 200, 14, Justification::left);
+    g.drawText ("SPERREN", 20, 146, 200, 14, Justification::left);
+    g.drawText ("8 TAKTE", 440, 70, 200, 14, Justification::left);
+    g.drawText ("Rolle: " + ns::roleNames[(int) proc.effectiveRole()].replace ("Auto (Preset)", "Auto")
+                  + "   |   " + ns::presetLibrary()[(size_t) proc.getPresetIndex()].category,
+                960, 302, 200, 14, Justification::right);
+
+    // sound sections
+    for (auto& s : sections)
+    {
+        g.setColour (col::panel);
+        g.fillRoundedRectangle (s.area.toFloat(), 6.0f);
+        g.setColour (col::dim);
+        g.setFont (FontOptions (10.0f, Font::bold));
+        g.drawText (s.title, s.area.getX() + 8, s.area.getY() + 2, s.area.getWidth() - 10, 12, Justification::left);
+    }
+}
+
+void MainView::resized()
+{
+    category.setBounds (300, 14, 150, 28);
+    presetBox.setBounds (456, 14, 250, 28);
+    prevBtn.setBounds (710, 14, 28, 28);
+    nextBtn.setBounds (742, 14, 28, 28);
+    favBtn.setBounds (774, 14, 44, 28);
+    randBtn.setBounds (822, 14, 64, 28);
+    search.setBounds (892, 14, 150, 28);
+    previewBtn.setBounds (1048, 14, 120, 28);
+
+    diceBtn.setBounds (20, 88, 180, 52);
+    mutateBtn.setBounds (208, 88, 104, 52);
+    undoBtn.setBounds (318, 88, 104, 52);
+
+    int x = 20;
+    for (auto* t : { &genOn, &lockSound, &lockKey, &lockRhythm, &lockNotes }) { t->setBounds (x, 162, 78, 26); x += 81; }
+
+    x = 20;
+    for (auto* c : { &key, &scale, &groove, &role }) { c->setBounds (x, 196, 100, 46); x += 101; }
+
+    density.setBounds (40, 248, 80, 80);
+    swing.setBounds (170, 248, 80, 80);
+    octave.setBounds (300, 248, 80, 80);
+
+    patternView.setBounds (440, 88, 728, 200);
+    midiTile.setBounds (440, 294, 230, 34);
+    wavTile.setBounds (680, 294, 230, 34);
+
+    for (auto& [c, r] : layout) c->setBounds (r);
+}
+} // namespace ui
+
+// =============================================================================
+NachtschichtEditor::NachtschichtEditor (NachtschichtProcessor& p)
+    : AudioProcessorEditor (&p), view (p)
+{
+    addAndMakeVisible (view);
+    view.setSize (baseW, baseH);
+    setResizable (true, true);
+    setResizeLimits (baseW / 2, baseH / 2, baseW * 2, baseH * 2);
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) baseW / baseH);
+    setSize ((int) (baseW * 0.85), (int) (baseH * 0.85));
+}
+
+void NachtschichtEditor::resized()
+{
+    const float s = (float) getWidth() / (float) baseW;
+    view.setTransform (juce::AffineTransform::scale (s));
+}
+
+juce::AudioProcessorEditor* NachtschichtProcessor::createEditor() { return new NachtschichtEditor (*this); }

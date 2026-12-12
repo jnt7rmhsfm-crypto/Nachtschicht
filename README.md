@@ -1,0 +1,40 @@
+# NACHTSCHICHT
+
+Melodie-Synth für dunklen, groovy House und Tech House. Läuft als VST3 und AU in FL Studio (macOS).
+
+- **Melodie-Generator:** erzeugt catchy 8-Takt-Patterns passend zur Rolle des Sounds (Bass, Chords, Stabs, Pluck, Lead, Pad, Arp, FX), synchron zum Tempo von FL Studio. Würfeln, Mutieren, Undo, Sperren für Sound, Tonart, Rhythmus und Töne.
+- **385 Presets** in 11 Kategorien, alle auf gleiche Lautstärke abgestimmt, inklusive "Help-Vibe".
+- **Export:** 8 Takte per Drag & Drop als MIDI (Piano Roll) oder WAV (Playlist).
+- **Klang:** 2 Oszillatoren + Sub + Noise, Unison, Formant/Vokal-Filter, Filter mit Cutoff (automatisierbar), Hüllkurven, Glide, Akzent/Slide, LFO, 4 Makros (Dark, Grit, Space, Movement), Sättigung, Bitcrush, Chorus, Delay, Hall, Sidechain-Pumpen.
+
+## Bauen auf dem Mac
+
+Voraussetzungen: Xcode Command Line Tools (`xcode-select --install`) und CMake.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target Nachtschicht_VST3 Nachtschicht_AU -j 4
+```
+
+Nach dem Build liegen die Plugins automatisch in
+`~/Library/Audio/Plug-Ins/VST3/Nachtschicht.vst3` und `~/Library/Audio/Plug-Ins/Components/Nachtschicht.component`.
+
+## In FL Studio öffnen
+
+1. FL Studio starten, **Options → Manage plugins → Find installed plugins**.
+2. Im Channel Rack auf **+** klicken und **Nachtschicht** wählen.
+3. Play drücken: die Melodie läuft mit. Mit **WÜRFELN** eine neue erzeugen.
+
+## Bedienung kurz
+
+| Element | Funktion |
+|---|---|
+| WÜRFELN | neue Melodie; ungesperrter Sound/Tonart darf sich musikalisch passend mit ändern |
+| Mutieren | kleine Variation der aktuellen Melodie |
+| Undo | zurück zum vorherigen Wurf |
+| AUTO | Generator an/aus. Aus = normales Spielen per MIDI/Piano Roll |
+| MIDI-Taste (bei laufendem Generator) | transponiert die Melodie live |
+| Vorhören | spielt die Melodie, auch wenn FL Studio gestoppt ist |
+| MIDI/WAV ziehen | die 8 Takte direkt in FL Studio ziehen |
+
+Gebaut mit [JUCE](https://juce.com) (AGPLv3 / kommerziell).

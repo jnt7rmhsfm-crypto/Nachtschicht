@@ -1,0 +1,26 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DNACHTSCHICHT_COPY_AFTER_BUILD=OFF
+      - name: Build
+        run: cmake --build build --config Release --target Nachtschicht_VST3 Nachtschicht_AU -j 4
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp -R build/Nachtschicht_artefacts/Release/VST3/Nachtschicht.vst3 dist/
+          cp -R build/Nachtschicht_artefacts/Release/AU/Nachtschicht.component dist/
+          cd dist && zip -r ../Nachtschicht-macOS.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nachtschicht-macOS
+          path: Nachtschicht-macOS.zip
