@@ -382,8 +382,31 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
                     if (form == 1 && last && b % 2 == 1 && b != 7) d = d == contour[0] ? d + 2 : d;   // call stays open
                     if (last && b == 7) d = 0;                                                        // answer resolves
                     if (i == cnt - 2 && b == 7 && d == 0) d = 2;
-                    return std::vector<int> { juce::jlimit (-4, 11, d) + octave };
+                    int dd = d;
+                    while (dd > 11) dd -= n;                     // fold instead of clamp: no stuck repeated notes
+                    while (dd < -4) dd += n;
+                    if (octave != 0 && dd < 0) dd += n;          // an octave-down hook must not dive into the bass
+                    return std::vector<int> { dd + octave };
                 });
+            }
+            // no leaps wider than an octave: fold them back towards the previous note
+            for (size_t i = 1; i < hits.size(); ++i)
+            {
+                const int prev = hits[i - 1].degrees.front();
+                int& d = hits[i].degrees.front();
+                while (d - prev > n) d -= n;
+                while (prev - d > n) d += n;
+            }
+            // strong notes (on the beat or held) land on a tone of the chord underneath,
+            // so the hook always agrees with the bass line and the chords
+            for (auto& h : hits)
+            {
+                if (n != 7 || (h.step % 4 != 0 && h.length < 3)) continue;
+                const int c = rootAt (h.step / 16);
+                int& d = h.degrees.front();
+                auto isChordTone = [&] (int x) { const int rel = ((x - c) % n + n) % n; return rel == 0 || rel == 2 || rel == 4; };
+                if (isChordTone (d)) continue;
+                if (isChordTone (d - 1)) d -= 1; else if (isChordTone (d + 1)) d += 1;
             }
             if (o.role == Role::Lead)
                 for (size_t i = 0; i + 1 < hits.size(); ++i)
@@ -494,9 +517,9 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
                 g.degrees = { base };
             }
             else
-            {   // octave sparkle
+            {   // octave sparkle (only where it stays in a singable range), else a soft echo
                 g.step = gapStart + local.nextInt (gap);
-                g.degrees = { base + n };
+                g.degrees = { base + n <= 9 ? base + n : base };
             }
             if (g.step >= 0 && g.step < patternSteps && used.count (g.step) == 0)
             {
