@@ -66,14 +66,22 @@ void NachtschichtProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         }
     lastBpm = tr.bpm;
 
-    if (! tr.playing && preview.load())
+    // Own running clock: FL Studio loops short patterns (often 1 bar), which would
+    // restart our melody every bar. We start in sync with the host's bar and then
+    // count on by ourselves, so all 8 bars always play through.
+    const bool hostPlaying = tr.playing;
+    const bool running = hostPlaying || preview.load();
+    if (running)
     {
+        if (! wasRunning || (hostPlaying && ! hostIsPlaying.load()))
+            internalPpq = hostPlaying ? std::fmod (juce::jmax (0.0, tr.ppq), 4.0) : 0.0;
         tr.playing = true;
         tr.ppq = internalPpq;
         internalPpq += buffer.getNumSamples() * tr.bpm / 60.0 / sr;
+        if (internalPpq >= 1.0e6) internalPpq = std::fmod (internalPpq, patternBeats);
     }
-    else if (! preview.load())
-        internalPpq = 0.0;
+    wasRunning = running;
+    hostIsPlaying = hostPlaying;
 
     std::shared_ptr<const Pattern> pat;
     {

@@ -54,6 +54,7 @@ public:
     std::atomic<double> lastBpm { 124.0 };
     std::atomic<int> uiStep { -1 };
     std::atomic<int> patternVersion { 0 };
+    std::atomic<bool> hostIsPlaying { false };
 
 private:
     struct HistoryEntry { std::shared_ptr<const ns::Pattern> pattern; int key, scale, preset; };
@@ -77,6 +78,7 @@ private:
     juce::StringArray favourites;
 
     double internalPpq = 0.0;
+    bool wasRunning = false;
     double sr = 44100.0;
     int blockSize = 512;
 

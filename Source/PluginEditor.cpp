@@ -201,7 +201,7 @@ void PatternView::paint (Graphics& g)
     if (pattern == nullptr || pattern->notes.empty())
     {
         g.setColour (col::dim);
-        g.drawText ("Wuerfeln fuer eine neue Melodie", r, Justification::centred);
+        g.drawText (String::fromUTF8 ("Würfeln für eine neue Melodie"), r, Justification::centred);
         return;
     }
 
@@ -264,7 +264,7 @@ void DragTile::mouseDrag (const MouseEvent& e)
 MainView::MainView (NachtschichtProcessor& p)
     : proc (p),
       genOn (p.apvts, "genOn", "AUTO"), lockSound (p.apvts, "lockSound", "Sound"), lockKey (p.apvts, "lockKey", "Tonart"),
-      lockRhythm (p.apvts, "lockRhythm", "Rhythmus"), lockNotes (p.apvts, "lockNotes", "Toene"),
+      lockRhythm (p.apvts, "lockRhythm", "Rhythmus"), lockNotes (p.apvts, "lockNotes", String::fromUTF8 ("Töne")),
       key (p.apvts, "key", "TONART"), scale (p.apvts, "scale", "SKALA"), groove (p.apvts, "groove", "GROOVE"), role (p.apvts, "role", "ROLLE"),
       density (p.apvts, "density", "Dichte"), swing (p.apvts, "swing", "Swing"), octave (p.apvts, "octave", "Oktave"),
       patternView (p),
@@ -299,8 +299,10 @@ MainView::MainView (NachtschichtProcessor& p)
         const int cid = category.getSelectedId();
         proc.randomPreset (cid >= 3 ? category.getText() : String());
     };
+    previewBtn.setButtonText (String::fromUTF8 ("\u25B6  PLAY"));
     previewBtn.setClickingTogglesState (true);
     previewBtn.onClick = [this] { proc.preview = previewBtn.getToggleState(); };
+    diceBtn.setButtonText (String::fromUTF8 ("WÜRFELN"));
 
     // --- generator
     diceBtn.getProperties().set ("hero", true);
@@ -317,13 +319,13 @@ MainView::MainView (NachtschichtProcessor& p)
         { { "OSZILLATOREN", { { "osc1Wave", "Osc 1" }, { "osc2Wave", "Osc 2" }, { "osc2Semi", "Halbton" }, { "osc2Detune", "Detune" }, { "oscMix", "Mix" }, { "pulseWidth", "Puls" }, { "subLevel", "Sub" }, { "noiseLevel", "Noise" } } },
           { "UNISON & VOKAL", { { "unison", "Stimmen" }, { "uniDetune", "Detune" }, { "uniWidth", "Breite" }, { "vowel", "Vokal" }, { "formant", "Formant" } } } },
         { { "FILTER", { { "filterType", "Typ" }, { "cutoff", "CUTOFF" }, { "reso", "Resonanz" }, { "envAmt", "Env" }, { "drive", "Drive" }, { "keyTrack", "Key" } } },
-          { "FILTER-HUELLKURVE", { { "fA", "A" }, { "fD", "D" }, { "fS", "S" }, { "fR", "R" } } },
-          { "LAUTSTAERKE-HUELLKURVE", { { "aA", "A" }, { "aD", "D" }, { "aS", "S" }, { "aR", "R" } } } },
+          { "FILTER-HÜLLKURVE", { { "fA", "A" }, { "fD", "D" }, { "fS", "S" }, { "fR", "R" } } },
+          { "LAUTSTÄRKE-HÜLLKURVE", { { "aA", "A" }, { "aD", "D" }, { "aS", "S" }, { "aR", "R" } } } },
         { { "SPIEL", { { "polyMode", "Modus" }, { "glide", "Glide" }, { "accent", "Akzent" }, { "velSens", "Velocity" } } },
           { "LFO", { { "lfoRate", "Rate" }, { "lfoShape", "Form" }, { "lfoTarget", "Ziel" }, { "lfoDepth", "Tiefe" } } },
           { "MAKROS", { { "mDark", "DARK" }, { "mGrit", "GRIT" }, { "mSpace", "SPACE" }, { "mMove", "MOVEMENT" } } } },
-        { { "EFFEKTE", { { "sat", "Saettig." }, { "crush", "Crush" }, { "chorus", "Chorus" }, { "delayMix", "Delay" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" },
-                         { "reverbMix", "Hall" }, { "reverbSize", "Groesse" }, { "pump", "Sidechain" }, { "width", "Breite" }, { "volume", "Volume" } } } } };
+        { { "EFFEKTE", { { "sat", "Sättigung" }, { "crush", "Crush" }, { "chorus", "Chorus" }, { "delayMix", "Delay" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" },
+                         { "reverbMix", "Hall" }, { "reverbSize", "Grösse" }, { "pump", "Sidechain" }, { "width", "Breite" }, { "volume", "Volume" } } } } };
 
     const int top = 344, rowH = 94, cellW = 76, gap = 18;
     for (size_t ri = 0; ri < rows.size(); ++ri)
@@ -338,14 +340,14 @@ MainView::MainView (NachtschichtProcessor& p)
                 Component* c = nullptr;
                 const bool isChoice = dynamic_cast<AudioParameterChoice*> (proc.apvts.getParameter (pid)) != nullptr;
                 const bool big = String (pid) == "cutoff";
-                if (isChoice) c = soundControls.add (new Choice (proc.apvts, pid, text));
-                else          c = soundControls.add (new Knob (proc.apvts, pid, text, big));
+                if (isChoice) c = soundControls.add (new Choice (proc.apvts, pid, String::fromUTF8 (text)));
+                else          c = soundControls.add (new Knob (proc.apvts, pid, String::fromUTF8 (text), big));
                 addAndMakeVisible (c);
                 const int w = isChoice ? cellW + 14 : (big ? cellW + 20 : cellW);
                 layout.push_back ({ c, isChoice ? Rectangle<int> (x, y + 22, w, 44) : Rectangle<int> (x, y + 14, w, rowH - 16) });
                 x += w;
             }
-            sections.push_back ({ sec.title, Rectangle<int> (startX - 6, y, x - startX + 12, rowH - 4) });
+            sections.push_back ({ String::fromUTF8 (sec.title), Rectangle<int> (startX - 6, y, x - startX + 12, rowH - 4) });
             x += gap;
         }
     }
@@ -400,7 +402,11 @@ void MainView::timerCallback()
 {
     patternView.refresh();
     selectPresetInList();
-    undoBtn.setEnabled (true);
+    const bool hostRun = proc.hostIsPlaying.load();
+    const bool on = hostRun || proc.preview.load();
+    previewBtn.setToggleState (on, dontSendNotification);
+    previewBtn.setButtonText (String::fromUTF8 (on ? "\u25A0  STOP" : "\u25B6  PLAY"));
+    previewBtn.setEnabled (! hostRun);
 }
 
 void MainView::paint (Graphics& g)
@@ -447,12 +453,12 @@ void MainView::resized()
     nextBtn.setBounds (742, 14, 28, 28);
     favBtn.setBounds (774, 14, 44, 28);
     randBtn.setBounds (822, 14, 64, 28);
-    search.setBounds (892, 14, 150, 28);
-    previewBtn.setBounds (1048, 14, 120, 28);
+    search.setBounds (892, 14, 276, 28);
 
-    diceBtn.setBounds (20, 88, 180, 52);
-    mutateBtn.setBounds (208, 88, 104, 52);
-    undoBtn.setBounds (318, 88, 104, 52);
+    previewBtn.setBounds (20, 88, 110, 52);
+    diceBtn.setBounds (136, 88, 140, 52);
+    mutateBtn.setBounds (282, 88, 70, 52);
+    undoBtn.setBounds (358, 88, 64, 52);
 
     int x = 20;
     for (auto* t : { &genOn, &lockSound, &lockKey, &lockRhythm, &lockNotes }) { t->setBounds (x, 162, 78, 26); x += 81; }

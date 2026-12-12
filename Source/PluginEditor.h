@@ -105,12 +105,12 @@ private:
     juce::ComboBox category, presetBox;
     juce::TextEditor search;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" }, favBtn { "Fav" }, randBtn { "Zufall" };
-    juce::TextButton previewBtn { "Vorhoeren" };
+    juce::TextButton previewBtn;
     juce::Array<int> listed;
     int shownPreset = -1;
 
     // generator
-    juce::TextButton diceBtn { "WUERFELN" }, mutateBtn { "Mutieren" }, undoBtn { "Undo" };
+    juce::TextButton diceBtn, mutateBtn { "Mutieren" }, undoBtn { "Undo" };
     Toggle genOn, lockSound, lockKey, lockRhythm, lockNotes;
     Choice key, scale, groove, role;
     Knob density, swing, octave;

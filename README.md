@@ -34,7 +34,8 @@ Nach dem Build liegen die Plugins automatisch in
 | Undo | zurück zum vorherigen Wurf |
 | AUTO | Generator an/aus. Aus = normales Spielen per MIDI/Piano Roll |
 | MIDI-Taste (bei laufendem Generator) | transponiert die Melodie live |
-| Vorhören | spielt die Melodie, auch wenn FL Studio gestoppt ist |
+| ▶ PLAY | spielt die Melodie zum Anhören, auch wenn FL Studio gestoppt ist |
+| 8 Takte | laufen immer komplett durch, auch wenn FL ein kürzeres Pattern loopt |
 | MIDI/WAV ziehen | die 8 Takte direkt in FL Studio ziehen |
 
 Gebaut mit [JUCE](https://juce.com) (AGPLv3 / kommerziell).
