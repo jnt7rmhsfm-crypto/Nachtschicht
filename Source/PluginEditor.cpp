@@ -120,6 +120,8 @@ Knob::Knob (AudioProcessorValueTreeState& s, const String& id, const String& tex
         if (unit == "s")  return v < 1.0 ? String ((int) std::round (v * 1000.0)) + " ms" : String (v, 2) + " s";
         if (unit == "dB") return String (v, 1) + " dB";
         if (unit == "ct") return String (v, 1) + " ct";
+        if (unit == "st") return (v > 0 ? "+" : "") + String (v, 1) + " st";
+        if (unit == "%")  return String ((int) std::round (v * 100.0)) + " %";
         if (range.start == 0.0f && range.end == 1.0f) return String ((int) std::round (v * 100.0)) + " %";
         return String (v, 2);
     };
@@ -172,7 +174,8 @@ void PatternView::refresh()
 {
     auto p = proc.getPattern();
     const int s = proc.uiStep.load();
-    if (p != pattern || s != step) { pattern = p; step = s; repaint(); }
+    const bool w = proc.waitingForNote.load();
+    if (p != pattern || s != step || w != waiting) { pattern = p; step = s; waiting = w; repaint(); }
 }
 
 void PatternView::paint (Graphics& g)
@@ -196,6 +199,14 @@ void PatternView::paint (Graphics& g)
     {
         g.setColour (col::accent.withAlpha (0.18f));
         g.fillRect (r.getX() + step * w, r.getY(), w, r.getHeight());
+    }
+
+    if (waiting)
+    {
+        g.setColour (col::cold);
+        g.setFont (FontOptions (13.0f, Font::bold));
+        g.drawText (String::fromUTF8 ("Modus \"Note (Mute)\": Lege eine lange Note in den Piano Roll, dann spielt die Melodie"),
+                    r.withTrimmedBottom (r.getHeight() * 0.5f), Justification::centredBottom);
     }
 
     if (pattern == nullptr || pattern->notes.empty())
@@ -266,7 +277,9 @@ MainView::MainView (NachtschichtProcessor& p)
       genOn (p.apvts, "genOn", "AUTO"), lockSound (p.apvts, "lockSound", "Sound"), lockKey (p.apvts, "lockKey", "Tonart"),
       lockRhythm (p.apvts, "lockRhythm", "Rhythmus"), lockNotes (p.apvts, "lockNotes", String::fromUTF8 ("Töne")),
       key (p.apvts, "key", "TONART"), scale (p.apvts, "scale", "SKALA"), groove (p.apvts, "groove", "GROOVE"), role (p.apvts, "role", "ROLLE"),
+      form (p.apvts, "form", "FORM"), harmony (p.apvts, "harmony", "ZWEITE STIMME"), trigger (p.apvts, "trigger", "START"),
       density (p.apvts, "density", "Dichte"), swing (p.apvts, "swing", "Swing"), octave (p.apvts, "octave", "Oktave"),
+      arc (p.apvts, "arc", "Spannung"), candy (p.apvts, "candy", "Ear Candy"),
       patternView (p),
       midiTile ("MIDI ziehen", "8 Takte in den Piano Roll", [&p] { return p.exportMidi(); }),
       wavTile ("WAV ziehen", "8 Takte als Audio in die Playlist", [&p] { return p.renderWav(); })
@@ -310,53 +323,90 @@ MainView::MainView (NachtschichtProcessor& p)
     mutateBtn.onClick = [this] { proc.mutate(); };
     undoBtn.onClick = [this] { proc.undo(); };
     for (Component* c : std::initializer_list<Component*> { &diceBtn, &mutateBtn, &undoBtn, &genOn, &lockSound, &lockKey, &lockRhythm, &lockNotes,
-                                                             &key, &scale, &groove, &role, &density, &swing, &octave, &patternView, &midiTile, &wavTile })
+                                                             &key, &scale, &groove, &role, &form, &harmony, &trigger,
+                                                             &density, &swing, &octave, &arc, &candy, &patternView, &midiTile, &wavTile })
         addAndMakeVisible (c);
 
-    // --- sound sections: { title, { param ids } }
+    // --- sound sections, two pages: { title, { param ids } }
     struct Def { const char* title; std::vector<std::pair<const char*, const char*>> items; };
-    const std::vector<std::vector<Def>> rows {
-        { { "OSZILLATOREN", { { "osc1Wave", "Osc 1" }, { "osc2Wave", "Osc 2" }, { "osc2Semi", "Halbton" }, { "osc2Detune", "Detune" }, { "oscMix", "Mix" }, { "pulseWidth", "Puls" }, { "subLevel", "Sub" }, { "noiseLevel", "Noise" } } },
-          { "UNISON & VOKAL", { { "unison", "Stimmen" }, { "uniDetune", "Detune" }, { "uniWidth", "Breite" }, { "vowel", "Vokal" }, { "formant", "Formant" } } } },
+    using Rows = std::vector<std::vector<Def>>;
+    const Rows klang {
+        { { "OSZILLATOREN", { { "osc1Wave", "Osc 1" }, { "osc2Wave", "Osc 2" }, { "osc2Semi", "Halbton" }, { "osc2Detune", "Detune" }, { "oscMix", "Mix" }, { "pulseWidth", "Puls" },
+                              { "shape", "Shape" }, { "fmRatio", "FM Ratio" }, { "subLevel", "Sub" }, { "noiseLevel", "Noise" } } },
+          { "UNISON & ANALOG", { { "unison", "Stimmen" }, { "uniDetune", "Detune" }, { "uniWidth", "Breite" }, { "drift", "Drift" } } } },
         { { "FILTER", { { "filterType", "Typ" }, { "cutoff", "CUTOFF" }, { "reso", "Resonanz" }, { "envAmt", "Env" }, { "drive", "Drive" }, { "keyTrack", "Key" } } },
           { "FILTER-HÜLLKURVE", { { "fA", "A" }, { "fD", "D" }, { "fS", "S" }, { "fR", "R" } } },
           { "LAUTSTÄRKE-HÜLLKURVE", { { "aA", "A" }, { "aD", "D" }, { "aS", "S" }, { "aR", "R" } } } },
         { { "SPIEL", { { "polyMode", "Modus" }, { "glide", "Glide" }, { "accent", "Akzent" }, { "velSens", "Velocity" } } },
-          { "LFO", { { "lfoRate", "Rate" }, { "lfoShape", "Form" }, { "lfoTarget", "Ziel" }, { "lfoDepth", "Tiefe" } } },
+          { "PITCH-HÜLLKURVE", { { "pEnvAmt", "Menge" }, { "pEnvDecay", "Decay" } } },
+          { "VOKAL", { { "vowel", "Vokal" }, { "formant", "Formant" } } },
           { "MAKROS", { { "mDark", "DARK" }, { "mGrit", "GRIT" }, { "mSpace", "SPACE" }, { "mMove", "MOVEMENT" } } } },
         { { "EFFEKTE", { { "sat", "Sättigung" }, { "crush", "Crush" }, { "chorus", "Chorus" }, { "delayMix", "Delay" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" },
                          { "reverbMix", "Hall" }, { "reverbSize", "Grösse" }, { "pump", "Sidechain" }, { "width", "Breite" }, { "volume", "Volume" } } } } };
+    const Rows modFx {
+        { { "LFO 1", { { "lfoRate", "Rate" }, { "lfoShape", "Form" }, { "lfoTarget", "Ziel" }, { "lfoDepth", "Tiefe" } } },
+          { "LFO 2", { { "lfo2Rate", "Rate" }, { "lfo2Shape", "Form" }, { "lfo2Target", "Ziel" }, { "lfo2Depth", "Tiefe" } } },
+          { "MOD 1", { { "m1Src", "Quelle" }, { "m1Dst", "Ziel" }, { "m1Amt", "Menge" } } } },
+        { { "MOD 2", { { "m2Src", "Quelle" }, { "m2Dst", "Ziel" }, { "m2Amt", "Menge" } } },
+          { "GATE", { { "gate", "Gate" }, { "gatePattern", "Muster" } } },
+          { "CHORUS", { { "chorusMode", "Typ" }, { "chorus", "Menge" } } },
+          { "DELAY", { { "delayMode", "Typ" }, { "delayMix", "Mix" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" } } } },
+        { { "RAUM & DRUCK", { { "reverbMix", "Hall" }, { "reverbSize", "Grösse" }, { "width", "Breite" }, { "pump", "Sidechain" }, { "sat", "Sättigung" }, { "crush", "Crush" }, { "volume", "Volume" } } },
+          { "MAKROS", { { "mDark", "DARK" }, { "mGrit", "GRIT" }, { "mSpace", "SPACE" }, { "mMove", "MOVEMENT" } } } } };
 
-    const int top = 344, rowH = 94, cellW = 76, gap = 18;
-    for (size_t ri = 0; ri < rows.size(); ++ri)
+    const int top = 366, rowH = 88, cellW = 76, gap = 18;
+    auto place = [&] (const Rows& rows, int pg)
     {
-        int x = 12;
-        const int y = top + (int) ri * rowH;
-        for (auto& sec : rows[ri])
+        for (size_t ri = 0; ri < rows.size(); ++ri)
         {
-            const int startX = x;
-            for (auto& [pid, text] : sec.items)
+            int x = 12;
+            const int y = top + (int) ri * rowH;
+            for (auto& sec : rows[ri])
             {
-                Component* c = nullptr;
-                const bool isChoice = dynamic_cast<AudioParameterChoice*> (proc.apvts.getParameter (pid)) != nullptr;
-                const bool big = String (pid) == "cutoff";
-                if (isChoice) c = soundControls.add (new Choice (proc.apvts, pid, String::fromUTF8 (text)));
-                else          c = soundControls.add (new Knob (proc.apvts, pid, String::fromUTF8 (text), big));
-                addAndMakeVisible (c);
-                const int w = isChoice ? cellW + 14 : (big ? cellW + 20 : cellW);
-                layout.push_back ({ c, isChoice ? Rectangle<int> (x, y + 22, w, 44) : Rectangle<int> (x, y + 14, w, rowH - 16) });
-                x += w;
+                const int startX = x;
+                for (auto& [pid, text] : sec.items)
+                {
+                    Component* c = nullptr;
+                    const bool isChoice = dynamic_cast<AudioParameterChoice*> (proc.apvts.getParameter (pid)) != nullptr;
+                    const bool big = String (pid) == "cutoff";
+                    if (isChoice) c = soundControls.add (new Choice (proc.apvts, pid, String::fromUTF8 (text)));
+                    else          c = soundControls.add (new Knob (proc.apvts, pid, String::fromUTF8 (text), big));
+                    addChildComponent (c);
+                    const int w = isChoice ? cellW + 14 : (big ? cellW + 20 : cellW);
+                    layout.push_back ({ c, isChoice ? Rectangle<int> (x, y + 20, w, 44) : Rectangle<int> (x, y + 13, w, rowH - 15), pg });
+                    x += w;
+                }
+                sections[pg].push_back ({ String::fromUTF8 (sec.title), Rectangle<int> (startX - 6, y, x - startX + 12, rowH - 4) });
+                x += gap;
             }
-            sections.push_back ({ String::fromUTF8 (sec.title), Rectangle<int> (startX - 6, y, x - startX + 12, rowH - 4) });
-            x += gap;
         }
+    };
+    place (klang, 0);
+    place (modFx, 1);
+
+    const char* pageNames[] { "KLANG", "MODULATION & FX" };
+    for (int i = 0; i < 2; ++i)
+    {
+        pageBtn[i].setButtonText (pageNames[i]);
+        pageBtn[i].setClickingTogglesState (false);
+        pageBtn[i].onClick = [this, i] { showPage (i); };
+        addAndMakeVisible (pageBtn[i]);
     }
+    showPage (0);
 
     rebuildPresetList();
     startTimerHz (30);
 }
 
 MainView::~MainView() { setLookAndFeel (nullptr); }
+
+void MainView::showPage (int p)
+{
+    page = p;
+    for (auto& l : layout) l.comp->setVisible (l.page == page);
+    for (int i = 0; i < 2; ++i) pageBtn[i].setToggleState (i == page, dontSendNotification);
+    repaint();
+}
 
 void MainView::rebuildPresetList()
 {
@@ -388,6 +438,7 @@ void MainView::selectPresetInList()
     if (idx >= 0) presetBox.setSelectedItemIndex (idx, dontSendNotification);
     else presetBox.setText (ns::presetLibrary()[(size_t) cur].name, dontSendNotification);
     favBtn.setToggleState (proc.isFavourite (cur), dontSendNotification);
+    repaint (860, 66, 310, 20);
 }
 
 void MainView::stepPreset (int delta)
@@ -435,10 +486,10 @@ void MainView::paint (Graphics& g)
     g.drawText ("8 TAKTE", 440, 70, 200, 14, Justification::left);
     g.drawText ("Rolle: " + ns::roleNames[(int) proc.effectiveRole()].replace ("Auto (Preset)", "Auto")
                   + "   |   " + ns::presetLibrary()[(size_t) proc.getPresetIndex()].category,
-                960, 302, 200, 14, Justification::right);
+                868, 70, 300, 14, Justification::right);
 
     // sound sections
-    for (auto& s : sections)
+    for (auto& s : sections[page])
     {
         g.setColour (col::panel);
         g.fillRoundedRectangle (s.area.toFloat(), 6.0f);
@@ -469,15 +520,20 @@ void MainView::resized()
     x = 20;
     for (auto* c : { &key, &scale, &groove, &role }) { c->setBounds (x, 196, 100, 46); x += 101; }
 
-    density.setBounds (40, 248, 80, 80);
-    swing.setBounds (170, 248, 80, 80);
-    octave.setBounds (300, 248, 80, 80);
+    x = 16;
+    for (auto* k : { &density, &swing, &octave, &arc, &candy }) { k->setBounds (x, 250, 80, 78); x += 82; }
 
-    patternView.setBounds (440, 88, 728, 200);
-    midiTile.setBounds (440, 294, 230, 34);
-    wavTile.setBounds (680, 294, 230, 34);
+    patternView.setBounds (440, 88, 728, 172);
+    form.setBounds (440, 268, 104, 46);
+    harmony.setBounds (548, 268, 120, 46);
+    trigger.setBounds (672, 268, 116, 46);
+    midiTile.setBounds (796, 270, 182, 44);
+    wavTile.setBounds (986, 270, 182, 44);
 
-    for (auto& [c, r] : layout) c->setBounds (r);
+    pageBtn[0].setBounds (12, 338, 120, 24);
+    pageBtn[1].setBounds (136, 338, 170, 24);
+
+    for (auto& l : layout) l.comp->setBounds (l.area);
 }
 } // namespace ui
 

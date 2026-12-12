@@ -39,3 +39,14 @@ Nach dem Build liegen die Plugins automatisch in
 | MIDI/WAV ziehen | die 8 Takte direkt in FL Studio ziehen |
 
 Gebaut mit [JUCE](https://juce.com) (AGPLv3 / kommerziell).
+
+## Neu in v2
+
+- **Start: Note (Mute)** (Standard): Nachtschicht spielt nur, solange im Piano Roll eine Note liegt. Lege eine lange Note (z. B. A3 über das ganze Pattern). Mutest du den Kanal in FL, ist es still. Die Note transponiert: A = Originaltonart. Mit **Start: Transport** spielt es wie in v1 immer, sobald FL läuft.
+- **Form**: Auto, 2, 4 oder 8 Takte. Bei 8 Takten wiederholt sich die Melodie erst nach 8 Takten.
+- **Zweite Stimme**: Terz, Quinte oder Oktave in der zweiten Hälfte.
+- **Spannung**: Takt 1-4 luftiger, das Filter öffnet sich zum Ende hin.
+- **Ear Candy**: Lückenfüller (Ghost Notes, Vorschläge, kleine Echos), Delay-Throws, Ratchets, Pitch-Drops und Oktavsprünge am Phrasenende.
+- **Dichte** geht von simpel bis komplex.
+- Neue Klänge: Supersaw, FM, Sync, Wavefolder, Ladder-, Acid- und Vintage-Filter, Pitch-Hüllkurve, Analog Drift, LFO 2, Mod-Matrix, Gate, Vintage-Chorus, Tape-Delay (Seite **MODULATION & FX**).
+- 749 Presets, darunter Percussion mit eigenem Groove sowie Rhodes, Hammond Rotor, Clav, Funk-Gitarren, Disco Strings, Sax- und Trompeten-Stabs, Juno-Chords, Donk, Talkbox, Vocoder und Pfeife, jeweils mit eigenen, passenden Patterns.

@@ -19,10 +19,11 @@ const StringArray& soundParamIds()
 {
     static const StringArray ids {
         "osc1Wave", "osc2Wave", "osc2Semi", "osc2Detune", "oscMix", "subLevel", "noiseLevel", "pulseWidth",
-        "unison", "uniDetune", "uniWidth", "vowel", "formant",
+        "unison", "uniDetune", "uniWidth", "vowel", "formant", "shape", "fmRatio", "pEnvAmt", "pEnvDecay", "drift",
         "filterType", "cutoff", "reso", "envAmt", "drive", "keyTrack", "fA", "fD", "fS", "fR",
         "aA", "aD", "aS", "aR", "polyMode", "glide", "accent", "velSens",
-        "lfoRate", "lfoShape", "lfoTarget", "lfoDepth",
+        "lfoRate", "lfoShape", "lfoTarget", "lfoDepth", "lfo2Rate", "lfo2Shape", "lfo2Target", "lfo2Depth",
+        "m1Src", "m1Dst", "m1Amt", "m2Src", "m2Dst", "m2Amt", "chorusMode", "delayMode", "gate", "gatePattern",
         "sat", "crush", "chorus", "delayMix", "delayTime", "delayFb", "reverbMix", "reverbSize", "pump", "width", "volume" };
     return ids;
 }
@@ -53,6 +54,11 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("uniWidth", "Unison Breite", { 0.0f, 1.0f }, 0.6f);
     f ("vowel", "Vokal", { 0.0f, 1.0f }, 0.0f);
     f ("formant", "Formant Mix", { 0.0f, 1.0f }, 0.0f);
+    f ("shape", "Shape", { 0.0f, 1.0f }, 0.3f);
+    i ("fmRatio", "FM Ratio", 1, 8, 2);
+    f ("pEnvAmt", "Pitch Env", { -24.0f, 24.0f }, 0.0f, "st");
+    f ("pEnvDecay", "Pitch Decay", skewed (0.005f, 2.0f, 0.15f), 0.1f, "s");
+    f ("drift", "Analog Drift", { 0.0f, 1.0f }, 0.15f);
 
     // Filter
     c ("filterType", "Filter Typ", filterNames, 0);
@@ -82,6 +88,16 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     c ("lfoShape", "LFO Form", lfoShapeNames, 0);
     c ("lfoTarget", "LFO Ziel", lfoTargetNames, 0);
     f ("lfoDepth", "LFO Tiefe", { 0.0f, 1.0f }, 0.0f);
+    c ("lfo2Rate", "LFO 2 Rate", syncNames, 10);
+    c ("lfo2Shape", "LFO 2 Form", lfoShapeNames, 0);
+    c ("lfo2Target", "LFO 2 Ziel", lfoTargetNames, 0);
+    f ("lfo2Depth", "LFO 2 Tiefe", { 0.0f, 1.0f }, 0.0f);
+    c ("m1Src", "Mod 1 Quelle", modSrcNames, 3);
+    c ("m1Dst", "Mod 1 Ziel", lfoTargetNames, 0);
+    f ("m1Amt", "Mod 1 Menge", { -1.0f, 1.0f }, 0.0f, "%");
+    c ("m2Src", "Mod 2 Quelle", modSrcNames, 4);
+    c ("m2Dst", "Mod 2 Ziel", lfoTargetNames, 0);
+    f ("m2Amt", "Mod 2 Menge", { -1.0f, 1.0f }, 0.0f, "%");
 
     // FX
     f ("sat", "Saettigung", { 0.0f, 1.0f }, 0.1f);
@@ -93,6 +109,10 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("reverbMix", "Hall", { 0.0f, 1.0f }, 0.15f);
     f ("reverbSize", "Hall Groesse", { 0.0f, 1.0f }, 0.6f);
     f ("pump", "Sidechain", { 0.0f, 1.0f }, 0.0f);
+    c ("chorusMode", "Chorus Typ", chorusModeNames, 0);
+    c ("delayMode", "Delay Typ", delayModeNames, 0);
+    f ("gate", "Gate", { 0.0f, 1.0f }, 0.0f);
+    c ("gatePattern", "Gate Muster", gatePatternNames, 0);
     f ("width", "Breite", { 0.0f, 2.0f }, 1.0f);
     f ("volume", "Lautstaerke", { -36.0f, 6.0f }, -6.0f, "dB");
 
@@ -110,7 +130,12 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     c ("role", "Rolle", roleNames, 0);
     i ("octave", "Oktave", -2, 2, 0);
     f ("density", "Dichte", { 0.0f, 1.0f }, 0.45f);
-    f ("swing", "Swing", { 0.0f, 0.6f }, 0.12f);
+    f ("swing", "Swing", { 0.0f, 0.6f }, 0.12f, "%");
+    c ("form", "Form", formNames, 0);
+    c ("trigger", "Start", triggerNames, 1);
+    c ("harmony", "Zweite Stimme", harmonyNames, 0);
+    f ("arc", "Spannung", { 0.0f, 1.0f }, 0.3f);
+    f ("candy", "Ear Candy", { 0.0f, 1.0f }, 0.4f);
     b ("lockSound", "Sound sperren", true);
     b ("lockKey", "Tonart sperren", true);
     b ("lockRhythm", "Rhythmus sperren", false);
@@ -130,6 +155,13 @@ SoundParams readSound (AudioProcessorValueTreeState& s)
     p.noiseLevel = v (s, "noiseLevel");    p.pulseWidth = v (s, "pulseWidth");
     p.unison = (int) v (s, "unison");      p.uniDetune = v (s, "uniDetune");  p.uniWidth = v (s, "uniWidth");
     p.vowel = v (s, "vowel");              p.formant = v (s, "formant");
+    p.shape = v (s, "shape"); p.fmRatio = (int) v (s, "fmRatio");
+    p.pEnvAmt = v (s, "pEnvAmt"); p.pEnvDecay = v (s, "pEnvDecay"); p.drift = v (s, "drift");
+    p.lfo2Rate = (int) v (s, "lfo2Rate"); p.lfo2Shape = (int) v (s, "lfo2Shape"); p.lfo2Target = (int) v (s, "lfo2Target"); p.lfo2Depth = v (s, "lfo2Depth");
+    p.mSrc[0] = (int) v (s, "m1Src"); p.mDst[0] = (int) v (s, "m1Dst"); p.mAmt[0] = v (s, "m1Amt");
+    p.mSrc[1] = (int) v (s, "m2Src"); p.mDst[1] = (int) v (s, "m2Dst"); p.mAmt[1] = v (s, "m2Amt");
+    p.chorusMode = (int) v (s, "chorusMode"); p.delayMode = (int) v (s, "delayMode");
+    p.gate = v (s, "gate"); p.gatePattern = (int) v (s, "gatePattern");
     p.filterType = (int) v (s, "filterType");
     p.cutoff = v (s, "cutoff"); p.reso = v (s, "reso"); p.envAmt = v (s, "envAmt"); p.drive = v (s, "drive"); p.keyTrack = v (s, "keyTrack");
     p.fA = v (s, "fA"); p.fD = v (s, "fD"); p.fS = v (s, "fS"); p.fR = v (s, "fR");
@@ -169,6 +201,8 @@ GenParams readGen (AudioProcessorValueTreeState& s)
     g.key = (int) v (s, "key"); g.scale = (int) v (s, "scale"); g.groove = (int) v (s, "groove");
     g.role = (int) v (s, "role"); g.octave = (int) v (s, "octave");
     g.density = v (s, "density"); g.swing = v (s, "swing");
+    g.form = (int) v (s, "form"); g.harmony = (int) v (s, "harmony"); g.trigger = (int) v (s, "trigger");
+    g.arc = v (s, "arc"); g.candy = v (s, "candy");
     return g;
 }
 } // namespace ns

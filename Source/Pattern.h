@@ -6,6 +6,9 @@
 
 namespace ns
 {
+/** Instrument families that get their own, idiomatic pattern templates. */
+enum Style { StyleDefault = 0, StyleGuitar, StyleClav, StyleHorns, StyleDisco, StyleOrgan, StyleRhodes, StyleJuno, StyleDonk, StyleWhistle, StyleCowbell, StyleTalk };
+
 constexpr int stepsPerBar = 16;
 constexpr int numBars = 8;
 constexpr int patternSteps = stepsPerBar * numBars;   // 128 sixteenths
@@ -21,7 +24,10 @@ struct Note
     float velocity = 0.9f;
     bool  accent = false;
     bool  slide = false;
+    int   fx = 0;         // ear candy flags, see NoteFx
 };
+
+enum NoteFx { fxThrow = 1, fxRatchet = 2, fxDrop = 4, fxOctave = 8, fxGhost = 16 };
 
 struct Pattern
 {
@@ -65,6 +71,7 @@ inline int roleBaseNote (Role r)
         case Role::Lead:   return 67;
         case Role::Arp:    return 64;
         case Role::FX:     return 60;
+        case Role::Perc:   return 60;
     }
     return 60;
 }
@@ -86,6 +93,7 @@ inline juce::ValueTree patternToTree (const Pattern& p)
         c.setProperty ("s", n.step, nullptr);  c.setProperty ("l", n.length, nullptr);
         c.setProperty ("d", n.degree, nullptr); c.setProperty ("v", n.velocity, nullptr);
         c.setProperty ("a", n.accent, nullptr); c.setProperty ("g", n.slide, nullptr);
+        c.setProperty ("f", n.fx, nullptr);
         t.appendChild (c, nullptr);
     }
     return t;
@@ -99,7 +107,7 @@ inline Pattern patternFromTree (const juce::ValueTree& t)
     {
         Note n;
         n.step = c["s"]; n.length = c["l"]; n.degree = c["d"];
-        n.velocity = (float) (double) c["v"]; n.accent = c["a"]; n.slide = c["g"];
+        n.velocity = (float) (double) c["v"]; n.accent = c["a"]; n.slide = c["g"]; n.fx = c.getProperty ("f", 0);
         p.notes.push_back (n);
     }
     return p;

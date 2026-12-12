@@ -19,12 +19,15 @@ public:
         float density = 0.5f;
         bool  lockRhythm = false;
         bool  lockNotes = false;
+        int   form = 0;        // 0 auto, 1 = 2 bars, 2 = 4 bars, 3 = 8 bars
+        float arc = 0.3f;      // tension: thinner first half
+        int   style = 0;       // ns::Style of the preset (instrument-specific patterns)
     };
 
     Pattern generate (const Options&, const Pattern* previous, juce::Random&);
     Pattern mutate   (const Pattern&, const Options&, juce::Random&);
 
-    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; };
+    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; int fx = 0; };
 
 private:
     std::vector<Hit> build (const Options&, juce::Random&);

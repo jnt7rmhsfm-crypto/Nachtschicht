@@ -71,6 +71,7 @@ void NachtschichtProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     // count on by ourselves, so all 8 bars always play through.
     const bool hostPlaying = tr.playing;
     const bool running = hostPlaying || preview.load();
+    tr.forced = preview.load();
     if (running)
     {
         if (! wasRunning || (hostPlaying && ! hostIsPlaying.load()))
@@ -91,6 +92,7 @@ void NachtschichtProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     engine.process (buffer, midi, tr, readSound (apvts), readGen (apvts), pat.get(), effectiveRole());
     uiStep = engine.currentStep.load();
+    waitingForNote = engine.waitingForNote.load();
 }
 
 // ---------------------------------------------------------------------------
@@ -109,6 +111,7 @@ void NachtschichtProcessor::loadPreset (int index, bool regenerateIfRoleChanged)
     const auto& lib = presetLibrary();
     index = juce::jlimit (0, (int) lib.size() - 1, index);
     const Role before = effectiveRole();
+    const int styleBefore = genOptions().style;
     const auto& pr = lib[(size_t) index];
 
     for (auto& id : soundParamIds())
@@ -125,7 +128,7 @@ void NachtschichtProcessor::loadPreset (int index, bool regenerateIfRoleChanged)
     presetIndex = index;
 
     // a bass sound needs a bassline, a pad needs chords: re-create the melody when the role changes
-    if (regenerateIfRoleChanged && effectiveRole() != before)
+    if (regenerateIfRoleChanged && (effectiveRole() != before || genOptions().style != styleBefore))
     {
         auto prev = getPattern();
         setPattern (std::make_shared<Pattern> (generator.generate (genOptions(), nullptr, rng)));
@@ -151,6 +154,11 @@ Generator::Options NachtschichtProcessor::genOptions() const
     o.density = apvts.getRawParameterValue ("density")->load();
     o.lockRhythm = apvts.getRawParameterValue ("lockRhythm")->load() > 0.5f;
     o.lockNotes = apvts.getRawParameterValue ("lockNotes")->load() > 0.5f;
+    o.form = (int) apvts.getRawParameterValue ("form")->load();
+    o.arc = apvts.getRawParameterValue ("arc")->load();
+    const auto& lib = presetLibrary();
+    const int pi = getPresetIndex();
+    if (pi >= 0 && pi < (int) lib.size() && lib[(size_t) pi].role == o.role) o.style = lib[(size_t) pi].style;
     return o;
 }
 
@@ -296,6 +304,7 @@ juce::File NachtschichtProcessor::renderWav()
         tr.bpm = bpm;
         tr.ppq = pos * bpm / 60.0 / rate;
         tr.playing = pos < patternSamples;
+        tr.forced = tr.playing;
         off.process (tmp, noMidi, tr, snd, gp, pat.get(), effectiveRole());
         for (int c = 0; c < 2; ++c) result.copyFrom (c, pos, tmp, c, 0, n);
     }

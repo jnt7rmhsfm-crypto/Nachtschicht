@@ -1,5 +1,6 @@
 #include "Generator.h"
 #include <map>
+#include <set>
 
 namespace ns
 {
@@ -14,7 +15,7 @@ template <typename T> const T& pick (Random& r, const std::vector<T>& v) { retur
 int countNotes (const std::string& bar) { int c = 0; for (char ch : bar) if (ch != '.' && ch != '-') ++c; return c; }
 
 /** Picks a template, using density to prefer sparse or busier ones. */
-const std::string& pickByDensity (Random& r, const std::vector<std::string>& list, float density)
+std::string pickByDensity (Random& r, const std::vector<std::string>& list, float density, const std::string& avoid = {})
 {
     std::vector<const std::string*> sorted;
     for (auto& s : list) sorted.push_back (&s);
@@ -23,19 +24,43 @@ const std::string& pickByDensity (Random& r, const std::vector<std::string>& lis
     int lo = 0, hi = n;
     if (density < 0.35f) hi = juce::jmax (1, (n + 1) / 2);
     else if (density > 0.65f) lo = n / 2;
-    return *sorted[(size_t) (lo + r.nextInt (juce::jmax (1, hi - lo)))];
+    for (int tries = 0; tries < 6; ++tries)
+    {
+        const auto& s = *sorted[(size_t) (lo + r.nextInt (juce::jmax (1, hi - lo)))];
+        if (s != avoid) return s;
+    }
+    return *sorted[(size_t) lo];
+}
+
+/** Small rhythmic variation of a bar: one note moved or dropped, so a bar is related but not identical. */
+std::string varyBar (Random& r, std::string bar)
+{
+    std::vector<int> notes;
+    for (int i = 0; i < 16; ++i) if (bar[(size_t) i] != '.' && bar[(size_t) i] != '-') notes.push_back (i);
+    if (notes.size() < 2) return bar;
+    const int i = notes[(size_t) (1 + r.nextInt ((int) notes.size() - 1))];
+    const int dir = r.nextBool() ? 1 : -1;
+    const int j = i + dir;
+    if (chance (r, 0.35f) && notes.size() > 3) { bar[(size_t) i] = '.'; if (i + 1 < 16 && bar[(size_t) i + 1] == '-') bar[(size_t) i + 1] = '.'; }
+    else if (j >= 0 && j < 16 && bar[(size_t) j] == '.') { std::swap (bar[(size_t) i], bar[(size_t) j]); }
+    else { for (int k = 0; k < 16; ++k) if (bar[(size_t) k] == '.' && (k % 2 == 0) && chance (r, 0.3f)) { bar[(size_t) k] = bar[(size_t) i]; break; } }
+    return bar;
 }
 
 // ---------------------------------------------------------------- progressions
-std::array<int, 4> chooseProgression (Random& r, Role role)
+std::array<int, 4> chooseProgression (Random& r, Role role, int form)
 {
-    // chord root per 2-bar section; this music mostly sits on one or two chords
     struct P { std::array<int, 4> p; int w; };
-    static const std::vector<P> list {
+    static const std::vector<P> calm {
         { { 0, 0, 0, 0 }, 4 }, { { 0, 0, 5, 5 }, 2 }, { { 0, 0, 3, 3 }, 2 },
         { { 0, 0, 6, 6 }, 1 }, { { 0, 3, 0, 3 }, 1 }, { { 0, 5, 0, 6 }, 1 } };
+    static const std::vector<P> moving {   // 8-bar forms: four chords, still dark
+        { { 0, 5, 3, 6 }, 2 }, { { 0, 3, 5, 4 }, 2 }, { { 0, 6, 5, 6 }, 2 }, { { 0, 5, 2, 6 }, 1 },
+        { { 0, 3, 6, 4 }, 1 }, { { 0, 0, 5, 6 }, 2 }, { { 0, 0, 3, 4 }, 2 } };
+    const auto& list = form == 3 ? moving : calm;
     int total = 0; for (auto& p : list) total += p.w;
-    if (role == Role::Bass && chance (r, 0.3f)) return { 0, 0, 0, 0 };
+    if (role == Role::Bass && form != 3 && chance (r, 0.3f)) return { 0, 0, 0, 0 };
+    if (role == Role::Perc) return { 0, 0, 0, 0 };
     int x = r.nextInt (total);
     for (auto& p : list) { if (x < p.w) return p.p; x -= p.w; }
     return { 0, 0, 0, 0 };
@@ -48,13 +73,17 @@ const std::vector<BassTpl>& bassTemplates()
 {
     static const std::vector<BassTpl> t {
         { "..R-..R-..R-..R-", 'o' }, { "..R-..R-..R-..O-", 'o' }, { "..R...R...R...R.", 'o' }, { "..R-..O-..R-..R.", 'o' },
+        { "..R-..R-..F-..R-", 'o' }, { "..R...R.O.R...R.", 'o' },
         { ".RRR.RRR.RRR.RRR", 'r' }, { ".RR..RR..RR..RRO", 'r' }, { ".RRO.RRR.RRO.RRF", 'r' }, { ".R.R.R.R.R.R.ROR", 'r' },
+        { ".RR.RR.RR.RR.RRO", 'r' }, { ".ROR.RRR.ROR.RRS", 'r' },
         { "..R..R.R..R..R..", 's' }, { "...R..R...R..R.R", 's' }, { "..R.R...R.R...O.", 's' }, { "..R..R....R.R..O", 's' },
+        { ".R...R.R...R.R..", 's' }, { "...R.R...R.R..R.", 's' },
         { "..R-.R..R.R-..R.", 'h' }, { "...R-.R...R-.RO.", 'h' }, { "..R...R.R.R...R.", 'h' }, { "..R-..R..R..R-..", 'h' },
-        { "RrOr.RFr.ROr.SRO", 'a' }, { "R.Or.R.RrR.O.RrO", 'a' }, { ".RrO.R.R.rRO.R.F", 'a' } };
+        { "R..R..R...R.R.O.", 'h' }, { "..R-R...R-..R.F.", 'h' },
+        { "RrOr.RFr.ROr.SRO", 'a' }, { "R.Or.R.RrR.O.RrO", 'a' }, { ".RrO.R.R.rRO.R.F", 'a' }, { "R.R.rO.RR.Fr.R.O", 'a' } };
     return t;
 }
-const std::vector<std::string>& bassFills() { static const std::vector<std::string> f { "..O.", ".RO.", "..RO", ".F.R", "OR.R", "..F-", ".R.O" }; return f; }
+const std::vector<std::string>& bassFills() { static const std::vector<std::string> f { "..O.", ".RO.", "..RO", ".F.R", "OR.R", "..F-", ".R.O", "RRRR", ".OFR" }; return f; }
 
 std::string grooveTags (int groove)
 {
@@ -70,7 +99,7 @@ std::string grooveTags (int groove)
     return "h";
 }
 
-int bassDegree (char c, int n)
+int letterDegree (char c, int n)
 {
     switch (std::toupper (c))
     {
@@ -78,52 +107,145 @@ int bassDegree (char c, int n)
         case 'F': return 4;
         case 'T': return 2;
         case 'S': return -1;
+        case 'L': return 0;    // perc low
+        case 'M': return 4;    // perc mid
+        case 'H': return n;    // perc high
         default:  return 0;
     }
 }
 
-// ---------------------------------------------------------------- chords / stabs / hooks
+// ---------------------------------------------------------------- chords / stabs / hooks / perc
 const std::vector<std::string>& stabTemplates()
 {
     static const std::vector<std::string> t {
         "..x..x..........", "...x..x.........", "..x...x...x.....", "......x...x..x..", "..x..x....x.....",
-        "x..x..x.........", "...x.....x..x...", "..x-..x-........", "..x.......x.....", ".x..x..x........" };
+        "x..x..x.........", "...x.....x..x...", "..x-..x-........", "..x.......x.....", ".x..x..x........",
+        "...x..x...x..x..", "..x..x..x.......", "x.....x...x.....", "...x...x..x.....", "..x...x..x..x..." };
     return t;
 }
 const std::vector<std::string>& chordTemplates()
 {
     static const std::vector<std::string> t {
-        "x-----..x-----..", "x-------........", "x--x--x---------", "..x-----..x-----", "x-----x-----x---", "x---------x-----" };
+        "x-----..x-----..", "x-------........", "x--x--x---------", "..x-----..x-----", "x-----x-----x---", "x---------x-----",
+        "x.xx.x.xx.x.x.xx", "x.x.xx.x.x.xx.x.", "xx.x.xx.xx.x.xx." };   // the last three are gated chords
     return t;
 }
 const std::vector<std::string>& hookTemplates (Role role)
 {
     static const std::vector<std::string> pluck {
         "x..x..x.........", "..x..x..x.......", "x..x..x...x.....", "...x..x..x..x...", "x.x...x..x......",
-        "..x...x.x...x...", "x..x...x..x.....", ".x..x..x........", "x..x..x..x..x...", "x-.x-.x-........" };
+        "..x...x.x...x...", "x..x...x..x.....", ".x..x..x........", "x..x..x..x..x...", "x-.x-.x-........",
+        "x..x..x.x.......", "..x..x...x..x...", "x...x.x...x.....", "...x.x...x.x....", "x..x....x..x.x..",
+        "..xx..x...x.....", "x.x..x..x.......", ".x.x..x...x.x...", "x..x..x..x......", "......x..x..x.x.",
+        "x..x..xx........", "..x..x..x..x..x.", "x...x..x..x.x...", "...x..x.x.x.....", "x.xx..x.........",
+        "..x.x..x..x.....", "x..x.x...x......", ".x...x.x..x..x..", "x....x..x..x....", "...x...x.x..x..." };
     static const std::vector<std::string> lead {
-        "x--x--x---......", "x---..x-..x-----", "x-.x-.x---......", "..x--x--x-------", "x--x--x--x--x---", "x-----x-..x-...." };
+        "x--x--x---......", "x---..x-..x-----", "x-.x-.x---......", "..x--x--x-------", "x--x--x--x--x---", "x-----x-..x-....",
+        "x--x--x-x-------", "..x-x-..x-------", "x---x---x--x--..", "x-..x-..x-x-----", "...x--x--x------", "x--.x--.x-x-x---",
+        "x-x--x--x---....", "x-------x--x--x-" };
     return role == Role::Lead ? lead : pluck;
 }
-const std::vector<std::vector<int>>& hookPitches()
+/** Pitch cells: degrees relative to the cell's first note. */
+const std::vector<std::vector<int>>& hookCells()
 {
     static const std::vector<std::vector<int>> p {
-        { 0, 0, 2, 0 }, { 4, 2, 0 }, { 0, 2, 4, 2 }, { 7, 4, 2, 0 }, { 0, -1, 0, 2 }, { 2, 0, 2, 4 }, { 0, 0, 4, 3 },
-        { 4, 4, 2, 4 }, { 0, 3, 2, 0 }, { 0, 2, 0, -2 }, { 0, 0, 0, 7 }, { 2, 2, 0 }, { 4, 3, 2, 0 }, { 0, 4, 0, 2 } };
+        { 0, 0, 2, 0 }, { 0, -2, -4 }, { 0, 2, 4, 2 }, { 0, -3, -5, -7 }, { 0, -1, 0, 2 }, { 0, -2, 0, 2 }, { 0, 0, 4, 3 },
+        { 0, 0, -2, 0 }, { 0, 3, 2, 0 }, { 0, 2, 0, -2 }, { 0, 0, 0, 7 }, { 0, 0, -2 }, { 0, -1, -2, -4 }, { 0, 4, 0, 2 },
+        { 0, 7, 0, 5 }, { 0, 0, 1, 0, -1 }, { 0, 2, 1, 0 }, { 0, -1, -3, -1 }, { 0, 4, 2, 4, 0 }, { 0, 0, 3, 0, 2 },
+        { 0, 7, 4, 2 }, { 0, 1, 0, -2 }, { 0, 2, 4, 5, 4 }, { 0, -2, 0, 3 }, { 0, 0, 0, -1 }, { 0, 5, 4, 2 },
+        { 0, 2, 0, 4, 0, 5 }, { 0, 0, 2, 2, 4 } };
     return p;
+}
+/** 8-bar melodic skeletons: the start note of each bar. Strong, singable arcs. */
+const std::vector<std::array<int, 8>>& contours()
+{
+    static const std::vector<std::array<int, 8>> c {
+        { 4, 2, 4, 0, 4, 2, 3, 0 }, { 0, 2, 4, 2, 0, 2, 1, 0 }, { 7, 6, 4, 2, 7, 6, 4, 0 }, { 2, 0, 2, 4, 5, 4, 2, 0 },
+        { 4, 4, 2, 2, 4, 4, 6, 0 }, { 0, 0, 2, 4, 3, 2, 1, 0 }, { 4, 3, 2, 0, 4, 3, 5, 0 }, { 2, 4, 2, 0, 2, 4, 6, 0 },
+        { 7, 4, 5, 2, 4, 2, 3, 0 }, { 0, 4, 2, 0, 0, 4, 5, 0 }, { 4, 2, 0, -1, 4, 2, 3, 0 }, { 2, 2, 4, 4, 2, 2, 1, 0 } };
+    return c;
 }
 const std::vector<std::vector<int>>& arpCells()
 {
-    static const std::vector<std::vector<int>> c { { 0, 2, 4, 7 }, { 0, 4, 7, 4 }, { 0, 7, 4, 2 }, { 0, 2, 4, 2 }, { 7, 4, 2, 0 }, { 0, 0, 7, 0 }, { 0, 4, 2, 4 } };
+    static const std::vector<std::vector<int>> c { { 0, 2, 4, 7 }, { 0, 4, 7, 4 }, { 0, 7, 4, 2 }, { 0, 2, 4, 2 }, { 7, 4, 2, 0 }, { 0, 0, 7, 0 }, { 0, 4, 2, 4 },
+                                                   { 0, 2, 4, 6, 7, 6, 4, 2 }, { 0, 7, 9, 7 }, { 0, 4, 0, 7 } };
     return c;
 }
 const std::vector<std::string>& arpGates()
 {
-    static const std::vector<std::string> g { "x.x.x.x.x.x.x.x.", "xx.xx.xx.xx.xx.x", "x.xxx.xxx.xxx.xx", "xxx.xxx.xxx.xx.x", "xxxxxxxxxxxxxxxx", ".x.x.x.x.x.x.x.x" };
+    static const std::vector<std::string> g { "x.x.x.x.x.x.x.x.", "xx.xx.xx.xx.xx.x", "x.xxx.xxx.xxx.xx", "xxx.xxx.xxx.xx.x", "xxxxxxxxxxxxxxxx", ".x.x.x.x.x.x.x.x", "x.xx.xx.x.xx.xx." };
     return g;
 }
+const std::vector<std::string>& percTemplates()
+{
+    // L low, M mid, H high voice of the same percussion sound
+    static const std::vector<std::string> t {
+        "..M...H.M..L..H.", "L..M..H...M.H...", ".HM..H.ML.H..M..", "..H.M..H..M.L.H.", "M..H..M.H..L..M.",
+        ".M.H.M.HL..M.H.M", "..L..M.H..L..M.H", "H.MH..M.H.MH..L.", "..M..M.L..M..H..", ".H..M..H.H..M..L",
+        "L.M.H.M.L.M.H.MH", "...H..M...H..ML." };
+    return t;
+}
 
-/** Converts one bar string into hits; extend '-' marks. pitchOf(i, ch) gives degrees for the i-th note. */
+// ---------------------------------------------------------------- instrument styles
+// Each family has its own idiomatic rhythms, ordered from simple to busy (Dichte picks along this).
+const std::vector<std::string>* styleTemplates (int style)
+{
+    static const std::vector<std::string> guitar {   // muted funk / house guitar chops
+        "..x...x...x...x.", "..x...x...x..xx.", "..x..x....x..x..", "..x.x...x.x...x.", ".x.x..x..x.x..x.",
+        "..xx.x..x.xx.x..", ".xx..x.x.xx..x.x", "x.xx.x.xx.xx.x.x" };
+    static const std::vector<std::string> clav {
+        "x..x..x...x..x..", "x...x.x...x.x.x.", ".x.x..x..x.x..x.", "x..x.x..x.x.x..x", "x.xx..x.x.x..x..", "..x.xx..x..x.x.." };
+    static const std::vector<std::string> horns {     // horn section stabs and short phrases
+        "..x-......x-....", "x-....x-..x.....", "...x-..x-.......", "..x...x-x-......", ".x..x...x-..x-..", "x-.x-...x-.x-x..", "..x-.x-...x.x-.." };
+    static const std::vector<std::string> disco {     // disco string stabs and pushes
+        "x-..x-..x-..x-..", "..x-..x-..x-..x-", "x--.x--.x-......", "x...x...x...x-x-", "..x-x-..x-x-..x-", "x-x-..x-x-..x-x-" };
+    static const std::vector<std::string> organ {     // 90s house organ
+        "x..x..x.........", "..x..x..x..x....", "..x...x...x...x.", "x..x..x..x..x...", ".x..x..x..x..x..", "x.x..x..x.x..x.." };
+    static const std::vector<std::string> rhodes {    // laid back comping
+        "x-----..x-----..", "x--x--..x-------", "..x--x----x-----", "x-..x-....x-x-..", "..x-..x-..x-..x-", "x--.x--.x-.x-.x." };
+    static const std::vector<std::string> juno {      // wide held chords, then pushes
+        "x-------x-------", "x---------x-x---", "x-----x-----x---", "..x-----..x-----", "x--x--x---x--x--", "x-.x-.x-.x-.x-x-" };
+    static const std::vector<std::string> donk {      // offbeat bounce bass (letters like the bass templates)
+        "..O...O...O...O.", "..R...O...R...O.", "..O..RO...O..RO.", "..O.R.O...O.R.OF", ".RO..RO..RO..RO.", ".rO.R.O.RrO.R.O." };
+    static const std::vector<std::string> whistle {   // long singable whistle hooks
+        "x-------..x-x---", "x---x---x-------", "..x---x-x-------", "x-..x-..x-------", "x-x-x---..x-----", "x--x--x-x-x-----" };
+    static const std::vector<std::string> cowbell {
+        "..H...H...H...H.", "..H.M.H...H.M.H.", "H..H..H...H.H...", "..H..H.M..H..H.M", ".HM.H.M.H.MH.M.H", "H.MH.M.HH.MH.M.H" };
+    static const std::vector<std::string> talk {      // talkbox / vocoder phrases: short syllables + a held word
+        "x-.x-.x---------", "..x-x-x-----....", "x-x-..x-x-x-----", "x.x.x-..x-x-----", "...x-x-x--x-----", "x-.x.x-.x-x-x---" };
+    switch (style)
+    {
+        case StyleGuitar:  return &guitar;
+        case StyleClav:    return &clav;
+        case StyleHorns:   return &horns;
+        case StyleDisco:   return &disco;
+        case StyleOrgan:   return &organ;
+        case StyleRhodes:  return &rhodes;
+        case StyleJuno:    return &juno;
+        case StyleDonk:    return &donk;
+        case StyleWhistle: return &whistle;
+        case StyleCowbell: return &cowbell;
+        case StyleTalk:    return &talk;
+        default:           return nullptr;
+    }
+}
+
+/** Voicing per instrument family. */
+std::vector<int> styleVoicing (int style, int root, bool ninth, bool stab)
+{
+    switch (style)
+    {
+        case StyleGuitar: return { root + 2, root + 4, root + 7 };              // small, high triad
+        case StyleClav:   return { root, root + 4, root + 7 };                  // root, fifth, octave
+        case StyleHorns:  return ninth ? std::vector<int> { root, root + 2, root + 4 } : std::vector<int> { root, root + 7 };
+        case StyleDisco:  return { root, root + 2, root + 4, root + 7 };
+        case StyleJuno:   return { root, root + 4, root + 6, root + 9 };        // hollow: no third at the bottom
+        default: break;
+    }
+    if (stab) return ninth ? std::vector<int> { root, root + 2, root + 6, root + 8 } : std::vector<int> { root, root + 2, root + 4, root + 6 };
+    return ninth ? std::vector<int> { root, root + 2, root + 4, root + 6, root + 8 } : std::vector<int> { root, root + 2, root + 4, root + 6 };
+}
+
 template <typename F>
 void addBar (std::vector<Hit>& hits, const std::string& bar, int barIndex, F pitchOf)
 {
@@ -147,16 +269,47 @@ std::vector<int> chordStack (int root, bool ninth, bool stab)
     if (stab) return ninth ? std::vector<int> { root, root + 2, root + 6, root + 8 } : std::vector<int> { root, root + 2, root + 4, root + 6 };
     return ninth ? std::vector<int> { root, root + 2, root + 4, root + 6, root + 8 } : std::vector<int> { root, root + 2, root + 4, root + 6 };
 }
+
+int resolveForm (Random& r, int form, Role role)
+{
+    if (form > 0) return form;
+    const float x = r.nextFloat();
+    if (role == Role::Bass) return x < 0.35f ? 1 : (x < 0.75f ? 2 : 3);   // basses may loop tighter
+    return x < 0.15f ? 1 : (x < 0.5f ? 2 : 3);                            // melodies mostly 8 bars long
+}
+
+/** bar index -> which rhythm slot to use, per form */
+int slotFor (int form, int bar)
+{
+    static const int f2[8] { 0, 1, 0, 1, 0, 1, 0, 2 };
+    static const int f4[8] { 0, 1, 0, 2, 0, 1, 0, 3 };
+    static const int f8[8] { 0, 1, 2, 3, 0, 4, 5, 6 };
+    return form == 1 ? f2[bar] : (form == 2 ? f4[bar] : f8[bar]);
+}
 } // namespace
 
 // =============================================================================
 std::vector<Hit> Generator::build (const Options& o, Random& r)
 {
     const int n = (int) scaleIntervals (o.scale).size();
-    progression = chooseProgression (r, o.role);
+    const int form = resolveForm (r, o.form, o.role);
+    progression = chooseProgression (r, o.role, form);
     auto rootAt = [&] (int bar) { int c = progression[(size_t) juce::jlimit (0, 3, bar / 2)]; return c >= 4 ? c - n : c; };
 
     std::vector<Hit> hits;
+
+    // a set of related bar rhythms: slot 0 is the main one, the others are variations or new bars
+    auto makeSlots = [&] (const std::vector<std::string>& list, int count, bool related)
+    {
+        std::vector<std::string> slots;
+        slots.push_back (pickByDensity (r, list, o.density));
+        for (int i = 1; i < count; ++i)
+        {
+            if (related && chance (r, 0.55f)) slots.push_back (varyBar (r, slots[0]));
+            else slots.push_back (pickByDensity (r, list, o.density, slots[0]));
+        }
+        return slots;
+    };
 
     switch (o.role)
     {
@@ -164,19 +317,20 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         {
             const auto tags = grooveTags (o.groove);
             std::vector<std::string> pool;
-            for (auto& t : bassTemplates()) if (tags.find (t.tag) != std::string::npos) pool.push_back (t.bar);
-            const std::string a = pickByDensity (r, pool, o.density);
+            if (auto* st = styleTemplates (o.style); st != nullptr && o.style == StyleDonk) pool = *st;
+            else for (auto& t : bassTemplates()) if (tags.find (t.tag) != std::string::npos) pool.push_back (t.bar);
+            auto slots = makeSlots (pool, 7, true);
             const std::string fill1 = pick (r, bassFills()), fill2 = pick (r, bassFills());
             const bool varyEven = chance (r, 0.5f);
             for (int b = 0; b < 8; ++b)
             {
-                std::string bar = a;
-                if (b == 7) bar = a.substr (0, 12) + fill2;
-                else if (b % 2 == 1 && varyEven) bar = a.substr (0, 12) + fill1;
+                std::string bar = form == 1 ? slots[0] : slots[(size_t) slotFor (form, b)];
+                if (b == 7) bar = bar.substr (0, 12) + fill2;
+                else if (form == 1 && b % 2 == 1 && varyEven) bar = bar.substr (0, 12) + fill1;
+                else if (form == 2 && b == 3) bar = bar.substr (0, 12) + fill1;
                 const int root = rootAt (b);
-                addBar (hits, bar, b, [&] (int, char c) { return std::vector<int> { root + bassDegree (c, n) }; });
+                addBar (hits, bar, b, [&] (int, char c) { return std::vector<int> { root + letterDegree (c, n) }; });
             }
-            // accents on the acid lines
             for (auto& h : hits) h.accent = (h.slide || (h.step % 4 == 2)) && chance (r, 0.35f);
             break;
         }
@@ -185,16 +339,17 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         case Role::Chords:
         {
             const bool stab = o.role == Role::Stabs;
-            const auto& list = stab ? stabTemplates() : chordTemplates();
-            const std::string a = pickByDensity (r, list, o.density);
-            std::string b2 = pickByDensity (r, list, o.density);
-            if (chance (r, 0.4f)) b2 = a;
+            const auto* st = styleTemplates (o.style);
+            const bool styled = st != nullptr && o.style != StyleDonk && o.style != StyleWhistle && o.style != StyleCowbell && o.style != StyleTalk;
+            auto list = styled ? *st : (stab ? stabTemplates() : chordTemplates());
+            if (! styled && ! stab && o.groove != 5 && o.density < 0.65f) list.resize (6);   // gated chords only when busy / rolling
+            auto slots = makeSlots (list, 7, stab || styled);
             const bool ninth = chance (r, 0.5f);
             for (int b = 0; b < 8; ++b)
             {
-                const std::string& bar = (b % 2 == 0) ? a : b2;
+                const std::string& bar = slots[(size_t) slotFor (form, b)];
                 const int root = rootAt (b);
-                addBar (hits, bar, b, [&] (int, char) { return chordStack (root, ninth, stab); });
+                addBar (hits, bar, b, [&] (int, char) { return styled ? styleVoicing (o.style, root, ninth, stab) : chordStack (root, ninth, stab); });
             }
             break;
         }
@@ -202,27 +357,33 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         case Role::Pluck:
         case Role::Lead:
         {
-            const auto& list = hookTemplates (o.role);
-            const std::string a = pickByDensity (r, list, o.density);
-            const std::string a2 = chance (r, 0.6f) ? a : pickByDensity (r, list, o.density);
-            const auto& pp = pick (r, hookPitches());
-            const int octave = chance (r, 0.3f) ? -n : 0;   // sometimes the hook sits lower
-
-            auto motifPitch = [&] (int i, int bar, int notesInBar)
-            {
-                int d = pp[(size_t) (i % (int) pp.size())];
-                const bool last = i == notesInBar - 1;
-                if (last && bar == 1) d = d == 0 ? 2 : d;       // bar 2 ends open (call)
-                if (last && bar == 7) d = 0;                    // bar 8 resolves (response)
-                if (i == notesInBar - 2 && bar == 7 && d == 0) d = 2;
-                return d + octave;
-            };
+            const auto* st = styleTemplates (o.style);
+            const auto& list = (st != nullptr && (o.style == StyleWhistle || o.style == StyleTalk)) ? *st : hookTemplates (o.role);
+            auto slots = makeSlots (list, 7, true);
+            const auto& cellA = pick (r, hookCells());
+            const auto& cellB = pick (r, hookCells());
+            const auto& contour = pick (r, contours());
+            const int octave = chance (r, 0.3f) ? -n : 0;
 
             for (int b = 0; b < 8; ++b)
             {
-                const std::string& bar = (b % 2 == 0) ? a : a2;
+                const std::string& bar = slots[(size_t) slotFor (form, b)];
                 const int cnt = countNotes (bar);
-                addBar (hits, bar, b, [&] (int i, char) { return std::vector<int> { motifPitch (i, b, cnt) }; });
+                int start;
+                const std::vector<int>* cell;
+                if (form == 1)      { start = contour[0]; cell = &cellA; }                       // 2-bar motif
+                else if (form == 2) { start = contour[(size_t) (b % 4)]; cell = (b % 2 == 0) ? &cellA : &cellB; }
+                else                { start = contour[(size_t) b]; cell = (b % 2 == 0) ? &cellA : &cellB; }
+
+                addBar (hits, bar, b, [&] (int i, char)
+                {
+                    int d = start + (*cell)[(size_t) (i % (int) cell->size())];
+                    const bool last = i == cnt - 1;
+                    if (form == 1 && last && b % 2 == 1 && b != 7) d = d == contour[0] ? d + 2 : d;   // call stays open
+                    if (last && b == 7) d = 0;                                                        // answer resolves
+                    if (i == cnt - 2 && b == 7 && d == 0) d = 2;
+                    return std::vector<int> { juce::jlimit (-4, 11, d) + octave };
+                });
             }
             if (o.role == Role::Lead)
                 for (size_t i = 0; i + 1 < hits.size(); ++i)
@@ -232,14 +393,25 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
 
         case Role::Arp:
         {
-            const auto& cell = pick (r, arpCells());
+            const auto& cellA = pick (r, arpCells());
+            const auto& cellB = pick (r, arpCells());
             const std::string gate = pickByDensity (r, arpGates(), o.density);
             int k = 0;
             for (int b = 0; b < 8; ++b)
             {
                 const int root = rootAt (b);
+                const auto& cell = (form == 3 && (b / 2) % 2 == 1) ? cellB : cellA;
                 addBar (hits, gate, b, [&] (int, char) { return std::vector<int> { root + cell[(size_t) (k++ % (int) cell.size())] }; });
             }
+            break;
+        }
+
+        case Role::Perc:
+        {
+            auto slots = makeSlots (o.style == StyleCowbell ? *styleTemplates (StyleCowbell) : percTemplates(), 7, true);
+            for (int b = 0; b < 8; ++b)
+                addBar (hits, slots[(size_t) slotFor (form, b)], b, [&] (int, char c) { return std::vector<int> { letterDegree (c, n) }; });
+            for (auto& h : hits) h.accent = h.step % 4 == 2 && chance (r, 0.4f);
             break;
         }
 
@@ -257,6 +429,110 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
             if (o.density > 0.4f) hits.push_back ({ 64, 60, { 0 } });
             break;
     }
+
+    // ---- tension: the first half breathes, the second half is fuller -------------
+    const bool thinnable = o.role == Role::Pluck || o.role == Role::Lead || o.role == Role::Stabs || o.role == Role::Arp || o.role == Role::Perc;
+    if (thinnable && o.arc > 0.2f)
+    {
+        std::vector<Hit> kept;
+        std::map<int, int> perBar;
+        for (auto& h : hits) perBar[h.step / 16]++;
+        for (auto& h : hits)
+        {
+            const int bar = h.step / 16;
+            const bool weak = h.step % 4 != 0 && h.step % 16 != 2;
+            if (bar < 4 && weak && perBar[bar] > 2 && chance (r, o.arc * 0.5f)) { perBar[bar]--; continue; }
+            kept.push_back (h);
+        }
+        hits = kept;
+    }
+
+    // ---- gap fillers: quiet ghost notes, grace notes and little echoes --------------
+    // (flagged as ghosts; the Ear Candy knob decides how many of them are heard)
+    if (o.role != Role::Pad && o.role != Role::FX && o.role != Role::Chords && hits.size() > 1)
+    {
+        std::vector<Hit> extra;
+        std::set<int> used;
+        // decisions are remembered per position inside the repeating phrase, so fillers repeat with the motif
+        const int period = form == 1 ? 32 : (form == 2 ? 64 : 128);
+        std::map<int, std::pair<bool, float>> decided;
+        for (auto& h : hits) for (int k = 0; k < h.length; ++k) used.insert (h.step + k);
+        for (size_t i = 0; i < hits.size(); ++i)
+        {
+            const auto& h = hits[i];
+            const int next = i + 1 < hits.size() ? hits[i + 1].step : patternSteps;
+            const int gapStart = h.step + h.length;
+            const int gap = next - gapStart;
+            if (gap < 2 || (h.step / 16) == 7) continue;          // keep the answer bar clean
+            auto it = decided.find (h.step % period);
+            if (it == decided.end()) it = decided.emplace (h.step % period, std::make_pair (chance (r, 0.45f), r.nextFloat())).first;
+            if (! it->second.first) continue;
+            juce::Random local ((juce::int64) (it->second.second * 100000.0f));
+            Hit g;
+            g.length = 1;
+            g.fx = fxGhost;
+            const float x = it->second.second;
+            const int base = h.degrees.front();
+            if (o.role == Role::Bass)
+            {   // octave ghost or root pickup right before the next note
+                g.step = next - 1;
+                g.degrees = { x < 0.5f ? base + n : base };
+            }
+            else if (o.role == Role::Perc)
+            {
+                g.step = gapStart + local.nextInt (gap);
+                g.degrees = { letterDegree (x < 0.5f ? 'H' : 'M', n) };
+            }
+            else if (x < 0.4f && i + 1 < hits.size())
+            {   // grace note: neighbour tone one 16th before the next note
+                g.step = next - 1;
+                g.degrees = { hits[i + 1].degrees.front() + (local.nextBool() ? 1 : -1) };
+            }
+            else if (x < 0.75f)
+            {   // echo: repeat the last note quietly
+                g.step = gapStart + (gap > 3 ? 1 : 0);
+                g.degrees = { base };
+            }
+            else
+            {   // octave sparkle
+                g.step = gapStart + local.nextInt (gap);
+                g.degrees = { base + n };
+            }
+            if (g.step >= 0 && g.step < patternSteps && used.count (g.step) == 0)
+            {
+                used.insert (g.step);
+                extra.push_back (g);
+            }
+        }
+        hits.insert (hits.end(), extra.begin(), extra.end());
+        std::sort (hits.begin(), hits.end(), [] (const Hit& a, const Hit& b) { return a.step < b.step; });
+    }
+
+    // ---- ear candy marks (played only when the Ear Candy knob is up) --------------
+    auto lastInBar = [&] (int bar) -> Hit*
+    {
+        Hit* last = nullptr;
+        for (auto& h : hits) if (h.step / 16 == bar && (h.fx & fxGhost) == 0) last = &h;
+        return last;
+    };
+    const bool melodic = o.role == Role::Pluck || o.role == Role::Lead || o.role == Role::Stabs || o.role == Role::Chords || o.role == Role::Arp;
+    for (int bar : { 3, 7 })
+        if (auto* h = lastInBar (bar))
+        {
+            if (melodic) h->fx |= fxThrow;
+            const float x = r.nextFloat();
+            if (bar == 3 && x < 0.5f) continue;
+            switch (o.role)
+            {
+                case Role::Perc:  h->fx |= fxRatchet; break;
+                case Role::Bass:  h->fx |= (x < 0.5f ? fxRatchet : fxDrop); break;
+                case Role::Pluck: h->fx |= (x < 0.33f ? fxRatchet : (x < 0.66f ? fxDrop : fxOctave)); break;
+                case Role::Lead:  h->fx |= (x < 0.5f ? fxDrop : fxOctave); break;
+                case Role::Stabs: h->fx |= (x < 0.5f ? fxRatchet : fxDrop); break;
+                case Role::Arp:   h->fx |= fxOctave; break;
+                default: break;
+            }
+        }
     return hits;
 }
 
@@ -279,18 +555,18 @@ Pattern Generator::generate (const Options& o, const Pattern* prev, Random& r)
         {
             auto& h = old[nt.step];
             h.step = nt.step; h.length = juce::jmax (h.length, nt.length); h.degrees.push_back (nt.degree);
-            h.slide = nt.slide; h.accent = nt.accent;
+            h.slide = nt.slide; h.accent = nt.accent; h.fx = nt.fx;
         }
         std::vector<Hit> oldHits;
         for (auto& [s, h] : old) oldHits.push_back (h);
 
         if (o.lockRhythm)
-        {   // old timing, new notes
+        {
             for (size_t i = 0; i < oldHits.size(); ++i) oldHits[i].degrees = hits[i % hits.size()].degrees;
             hits = oldHits;
         }
         else
-        {   // new timing, old notes in order
+        {
             for (size_t i = 0; i < hits.size(); ++i) hits[i].degrees = oldHits[i % oldHits.size()].degrees;
         }
     }
@@ -301,28 +577,31 @@ Pattern Generator::generate (const Options& o, const Pattern* prev, Random& r)
     {
         const auto& h = hits[i];
         const bool offbeat = h.step % 4 == 2;
-        const float vel = juce::jlimit (0.5f, 1.0f, (offbeat ? 0.95f : 0.85f) + (r.nextFloat() - 0.5f) * 0.08f);
+        float vel = juce::jlimit (0.5f, 1.0f, (offbeat ? 0.95f : 0.85f) + (r.nextFloat() - 0.5f) * 0.08f);
+        if (h.fx & fxGhost) vel = 0.4f + r.nextFloat() * 0.15f;
         int len = h.length;
         if (h.slide && i + 1 < hits.size()) len = juce::jmax (len, hits[i + 1].step - h.step + 1);
         for (int d : h.degrees)
-            p.notes.push_back ({ h.step, len, d, vel, h.accent, h.slide });
+        {
+            Note nt { h.step, len, d, vel, h.accent, h.slide };
+            nt.fx = h.fx;
+            p.notes.push_back (nt);
+        }
     }
     return p;
 }
 
 Pattern Generator::mutate (const Pattern& src, const Options& o, Random& r)
 {
-    // Subtle variation that keeps the hook recognisable:
-    // either a new answer (bars 7-8) or one motif note changed in every repetition.
     if (src.notes.empty()) return generate (o, nullptr, r);
     Pattern p = src;
     const int n = (int) scaleIntervals (o.scale).size();
 
     if (! o.lockRhythm && chance (r, 0.5f))
     {
+        // new answer for bars 7-8, in the old register
         Pattern fresh = generate (o, nullptr, r);
         p.notes.erase (std::remove_if (p.notes.begin(), p.notes.end(), [] (const Note& x) { return x.step >= 96; }), p.notes.end());
-        // take the fresh pattern's last two bars, but in the old register
         int oldLow = 999, newLow = 999;
         for (auto& x : src.notes) oldLow = juce::jmin (oldLow, x.degree);
         for (auto& x : fresh.notes) newLow = juce::jmin (newLow, x.degree);
@@ -330,19 +609,21 @@ Pattern Generator::mutate (const Pattern& src, const Options& o, Random& r)
     }
     else if (! o.lockNotes)
     {
-        // change the note at one position of the motif, everywhere it repeats
         std::vector<int> positions;
         for (auto& x : p.notes) positions.push_back (x.step % 32);
         const int pos = positions[(size_t) r.nextInt ((int) positions.size())];
         static const int moves[] { 1, -1, 2, -2 };
         const int mv = moves[r.nextInt (4)];
         const bool chordal = o.role == Role::Chords || o.role == Role::Stabs || o.role == Role::Pad;
-        for (auto& x : p.notes)
-            if (x.step % 32 == pos && x.step < 112)
-                x.degree += chordal ? (mv > 0 ? 0 : 0) : mv;
         if (chordal)
-        {   // chords: change the inversion of that stab instead
+        {
             for (auto& x : p.notes) if (x.step % 32 == pos) { if (x.degree < 2) x.degree += n; break; }
+        }
+        else
+        {
+            for (auto& x : p.notes)
+                if (x.step % 32 == pos && x.step < 112)
+                    x.degree += mv;
         }
     }
     std::sort (p.notes.begin(), p.notes.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });

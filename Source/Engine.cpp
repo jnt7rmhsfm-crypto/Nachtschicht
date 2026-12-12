@@ -2,13 +2,6 @@
 
 namespace ns
 {
-static inline float fastTanh (float x)
-{
-    x = juce::jlimit (-3.0f, 3.0f, x);
-    const float x2 = x * x;
-    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
-}
-
 void Engine::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
@@ -18,12 +11,13 @@ void Engine::prepare (double sampleRate, int maxBlock)
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) juce::jmax (maxBlock, 16), 2 };
     chorus.prepare (spec);
     chorus.setRate (0.5f); chorus.setDepth (0.35f); chorus.setCentreDelay (9.0f); chorus.setFeedback (0.0f);
+    vintage.prepare (sampleRate);
     reverb.prepare (spec);
     pumpGain.reset (sampleRate, 0.002);
     heldNotes.reserve (128);
-    pendingOffs.reserve (512);
-    transposeKeys.reserve (128);
-    events.reserve (1024);
+    pendingOffs.reserve (1024);
+    triggerKeys.reserve (128);
+    events.reserve (2048);
     reset();
 }
 
@@ -37,42 +31,42 @@ void Engine::reset()
     for (auto& v : voices) v.kill();
     heldNotes.clear();
     pendingOffs.clear();
-    transposeKeys.clear();
+    triggerKeys.clear();
     delayBuf.clear();
     chorus.reset();
+    vintage.reset();
     reverb.reset();
     delayLpL.reset(); delayLpR.reset(); delayHpL.reset(); delayHpR.reset();
     seqWasRunning = false;
     expectedPpq = -1.0;
     transpose = 0;
+    throwEnv = 0.0f;
 }
 
-void Engine::noteOn (int note, float vel, bool accent, bool slide, const SoundParams& p)
+void Engine::noteOn (int note, float vel, bool accent, bool slide, int fx, const SoundParams& p)
 {
     if (p.polyMode == 0)
     {
-        // Poly: re-use a voice with the same note, else a free one, else steal the oldest
         Voice* target = nullptr;
         for (auto& v : voices) if (v.isActive() && v.getNote() == note) { target = &v; break; }
         if (target == nullptr) for (auto& v : voices) if (! v.isActive()) { target = &v; break; }
         if (target == nullptr)
-        {
-            target = &voices[0];
-            for (auto& v : voices) if (v.age < target->age) target = &v;
+        {   // steal the oldest released voice first, else the oldest one
+            for (auto& v : voices) if (! v.isGateOn() && (target == nullptr || v.age < target->age)) target = &v;
+            if (target == nullptr) { target = &voices[0]; for (auto& v : voices) if (v.age < target->age) target = &v; }
             target->kill();
         }
         target->age = ++ageCounter;
-        target->start (note, vel, accent, true, p.glide, p);
+        target->start (note, vel, accent, true, p.glide, p, fx);
         return;
     }
 
-    // Mono / Legato: one voice, last-note priority
     auto& v = voices[0];
     heldNotes.erase (std::remove (heldNotes.begin(), heldNotes.end(), note), heldNotes.end());
-    heldNotes.push_back (note);
+    if (heldNotes.size() < heldNotes.capacity()) heldNotes.push_back (note);
     const bool legato = v.isActive() && v.isGateOn() && (p.polyMode == 2 || slide);
     const float glideTime = slide ? juce::jmax (p.glide, 0.07f) : (v.isActive() ? p.glide : 0.0f);
-    v.start (note, vel, accent, ! legato, glideTime, p);
+    v.start (note, vel, accent, ! legato, glideTime, p, fx);
 }
 
 void Engine::noteOff (int note, const SoundParams& p)
@@ -84,7 +78,7 @@ void Engine::noteOff (int note, const SoundParams& p)
         if (v.isActive() && v.isGateOn() && v.getNote() == note)
         {
             if (heldNotes.empty()) v.release();
-            else v.start (heldNotes.back(), 0.8f, false, false, juce::jmax (p.glide, 0.02f), p);   // fall back to the last held key
+            else v.start (heldNotes.back(), 0.8f, false, false, juce::jmax (p.glide, 0.02f), p);
         }
         return;
     }
@@ -100,11 +94,6 @@ void Engine::allNotesOff()
     pendingOffs.clear();
 }
 
-void Engine::renderVoices (float* l, float* r, int n, const SoundParams& p, const ModState& m)
-{
-    for (auto& v : voices) v.render (l, r, n, p, m);
-}
-
 static float lfoShape (int shape, double phase, float sh)
 {
     const float t = (float) (phase - std::floor (phase));
@@ -118,6 +107,20 @@ static float lfoShape (int shape, double phase, float sh)
     }
 }
 
+/** Filter offset in octaves over the 8 bars: closed at the start, opening, then a sweep in bars 7-8. */
+static float arcCurve (double beatInPattern)
+{
+    const double b = beatInPattern;
+    if (b < 24.0) return (float) (-1.0 + b / 24.0);
+    return (float) ((b - 24.0) / 8.0 * 1.4);
+}
+
+static int transposeFor (int noteNumber, int key)
+{
+    int t = ((noteNumber % 12) - key + 12) % 12;
+    return t > 6 ? t - 12 : t;
+}
+
 void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport& tr,
                       const SoundParams& p, const GenParams& g, const Pattern* pattern, Role role)
 {
@@ -128,88 +131,131 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
     const double ppqStart = tr.ppq;
     const double ppqEnd = ppqStart + ppqPerSample * numSamples;
 
-    const bool seqRunning = g.on && tr.playing && pattern != nullptr;
+    events.clear();
 
-    events.clear();   // capacity reserved in prepare(): no allocation here
-
-    // ---- incoming MIDI --------------------------------------------------------
+    // ---- incoming MIDI: with the generator on, keys start / transpose the melody --------
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
         const int off = juce::jlimit (0, numSamples - 1, meta.samplePosition);
-        if (seqRunning)
+        if (m.isController() && m.getControllerNumber() == 1) modWheel = (float) m.getControllerValue() / 127.0f;
+        if (m.isAllNotesOff() || m.isAllSoundOff()) { allNotesOff(); triggerKeys.clear(); }
+
+        if (g.on && pattern != nullptr)
         {
-            // keys transpose the running melody (relative to the chosen key)
             if (m.isNoteOn())
             {
-                transposeKeys.push_back (m.getNoteNumber());
-                int t = ((m.getNoteNumber() % 12) - g.key + 12) % 12;
-                if (t > 6) t -= 12;
-                transpose = t;
+                if (triggerKeys.size() < triggerKeys.capacity()) triggerKeys.push_back (m.getNoteNumber());
+                transpose = transposeFor (m.getNoteNumber(), g.key);
             }
             else if (m.isNoteOff())
             {
-                transposeKeys.erase (std::remove (transposeKeys.begin(), transposeKeys.end(), m.getNoteNumber()), transposeKeys.end());
-                if (transposeKeys.empty()) transpose = 0;
-                else { int t = ((transposeKeys.back() % 12) - g.key + 12) % 12; if (t > 6) t -= 12; transpose = t; }
+                triggerKeys.erase (std::remove (triggerKeys.begin(), triggerKeys.end(), m.getNoteNumber()), triggerKeys.end());
+                transpose = triggerKeys.empty() ? 0 : transposeFor (triggerKeys.back(), g.key);
             }
         }
         else
         {
-            if (m.isNoteOn())  addEvent ({ off, true, m.getNoteNumber(), m.getFloatVelocity(), m.getFloatVelocity() > 0.95f, false });
-            if (m.isNoteOff()) addEvent ({ off, false, m.getNoteNumber(), 0, false, false });
+            if (m.isNoteOn())  addEvent ({ off, true, m.getNoteNumber(), m.getFloatVelocity(), m.getFloatVelocity() > 0.95f, false, 0 });
+            if (m.isNoteOff()) addEvent ({ off, false, m.getNoteNumber(), 0, false, false, 0 });
         }
-        if (m.isAllNotesOff() || m.isAllSoundOff()) allNotesOff();
     }
 
-    // ---- sequencer ------------------------------------------------------------
+    const bool noteGate = g.trigger == 0 || ! triggerKeys.empty();
+    const bool seqRunning = g.on && pattern != nullptr && ((tr.playing && noteGate) || tr.forced);
+    waitingForNote = g.on && tr.playing && ! noteGate && ! tr.forced;
+
     if (seqWasRunning && ! seqRunning)
     {
-        for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false });
+        for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false, 0 });
         pendingOffs.clear();
-        transposeKeys.clear(); transpose = 0;
+        if (! noteGate) transpose = 0;
         currentStep = -1;
     }
 
+    // ---- sequencer ------------------------------------------------------------------
     if (seqRunning)
     {
-        // transport jumped (loop, relocate)? -> release everything
         if (expectedPpq >= 0.0 && std::abs (ppqStart - expectedPpq) > 0.02)
         {
-            for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false });
+            for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false, 0 });
             pendingOffs.clear();
         }
 
-        // swing: delay every odd 16th
         float swing = g.swing;
         if (g.groove == 1) swing += 0.08f;
         if (g.groove == 2) swing += 0.16f;
         const double swingBeats = juce::jlimit (0.0f, 0.75f, swing) * 0.125;
+        const int n = (int) scaleIntervals (g.scale).size();
+        const bool harmonyRole = role == Role::Pluck || role == Role::Lead || role == Role::Arp;
+
+        auto schedule = [&] (double t, double len, int pitch, float vel, bool accent, bool slide, int fx)
+        {
+            if (t < ppqStart || t >= ppqEnd) return;
+            const int off = juce::jlimit (0, numSamples - 1, (int) ((t - ppqStart) / ppqPerSample));
+            addEvent ({ off, true, pitch, vel, accent, slide, fx });
+            if (pendingOffs.size() < pendingOffs.capacity()) pendingOffs.push_back ({ t + len, pitch });
+        };
 
         const double loopStart = std::floor (ppqStart / patternBeats) * patternBeats;
         for (double L : { loopStart, loopStart + patternBeats })
         {
-            for (auto& n : pattern->notes)
+            for (auto& nt : pattern->notes)
             {
-                double t = L + n.step * 0.25 + ((n.step % 2) == 1 ? swingBeats : 0.0);
-                if (t >= ppqStart && t < ppqEnd)
+                const double t = L + nt.step * 0.25 + ((nt.step % 2) == 1 ? swingBeats : 0.0);
+                if (t >= ppqEnd + 0.5 || t + 0.5 < ppqStart) continue;
+
+                // gap fillers only with Ear Candy, and quieter the lower it is
+                float vel = nt.velocity;
+                if (nt.fx & fxGhost)
                 {
-                    const int off = juce::jlimit (0, numSamples - 1, (int) ((t - ppqStart) / ppqPerSample));
-                    const int pitch = notePitch (n, role, g.key, g.scale, g.octave, transpose.load());
-                    addEvent ({ off, true, pitch, n.velocity, n.accent, n.slide });
-                    const double len = n.length * 0.25 * (n.slide ? 1.0 : 0.9);
-                    if (pendingOffs.size() < pendingOffs.capacity()) pendingOffs.push_back ({ t + len, pitch });
+                    if (g.candy < 0.12f) continue;
+                    vel *= juce::jlimit (0.3f, 1.0f, 0.5f + g.candy * 0.6f);
+                }
+
+                int pitch = notePitch (nt, role, g.key, g.scale, g.octave, transpose.load());
+                int fx = g.candy > 0.3f ? nt.fx : 0;
+                if (fx & fxOctave) pitch = juce::jmin (127, pitch + 12);
+                const double len = nt.length * 0.25 * (nt.slide ? 1.0 : 0.9);
+
+                if ((fx & fxRatchet) && g.candy > 0.4f)
+                {
+                    const int reps = g.candy > 0.75f ? 4 : 3;
+                    for (int k = 0; k < reps; ++k)
+                        schedule (t + k * 0.125, 0.1, pitch, vel * (1.0f - 0.12f * (float) k), nt.accent, false, fx & fxDrop);
+                }
+                else
+                    schedule (t, len, pitch, vel, nt.accent, nt.slide, fx);
+
+                if ((nt.fx & fxThrow) && g.candy > 0.05f && t >= ppqStart && t < ppqEnd)
+                {
+                    throwEnv = 1.0f;
+                    throwAmount = g.candy;
+                }
+
+                // second voice in the second half of the 8 bars
+                if (g.harmony > 0 && harmonyRole && nt.step >= 64 && ! (nt.fx & fxGhost))
+                {
+                    auto addDeg = [&] (int extra)
+                    {
+                        Note h = nt; h.degree += extra;
+                        int hp = notePitch (h, role, g.key, g.scale, g.octave, transpose.load());
+                        if (fx & fxOctave) hp += 12;
+                        schedule (t, len, juce::jmin (127, hp), vel * 0.75f, false, false, 0);
+                    };
+                    if (g.harmony == 1 || g.harmony == 4) addDeg (2);
+                    if (g.harmony == 2) addDeg (4);
+                    if (g.harmony == 3 || g.harmony == 4) addDeg (n);
                 }
             }
         }
 
-        // due note-offs
         for (size_t i = 0; i < pendingOffs.size();)
         {
             if (pendingOffs[i].ppq < ppqEnd)
             {
                 const int off = juce::jlimit (0, numSamples - 1, (int) ((pendingOffs[i].ppq - ppqStart) / ppqPerSample));
-                addEvent ({ off, false, pendingOffs[i].note, 0, false, false });
+                addEvent ({ off, false, pendingOffs[i].note, 0, false, false, 0 });
                 pendingOffs[i] = pendingOffs.back();
                 pendingOffs.pop_back();
             }
@@ -224,8 +270,7 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
 
     seqWasRunning = seqRunning;
 
-    // offs before ons at the same sample, so repeated notes retrigger cleanly
-    // insertion sort: stable, allocation free, events are few and mostly ordered
+    // stable, allocation-free ordering: offs before ons at the same sample
     for (size_t i = 1; i < events.size(); ++i)
     {
         Event e = events[i];
@@ -235,15 +280,12 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
         events[j] = e;
     }
 
-    // ---- LFO (tempo synced, follows the song position) ---------------------
+    // ---- render voices in chunks between events ------------------------------------
     ModState mod;
-    mod.lfoTarget = p.lfoTarget;
-    mod.lfoDepth = p.lfoDepth;
-    const double lfoBeats = syncBeats[juce::jlimit (0, 12, p.lfoRate)];
+    mod.modWheel = modWheel;
+    const double lfoBeats[2] { syncBeats[juce::jlimit (0, 12, p.lfoRate)], syncBeats[juce::jlimit (0, 12, p.lfo2Rate)] };
+    const int lfoShapes[2] { p.lfoShape, p.lfo2Shape };
 
-    // ---- render in chunks between events -----------------------------------------
-    auto* L = out.getWritePointer (0);
-    auto* R = out.getNumChannels() > 1 ? out.getWritePointer (1) : nullptr;
     scratch.clear();
     auto* sl = scratch.getWritePointer (0);
     auto* srr = scratch.getWritePointer (1);
@@ -255,24 +297,49 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
         while (ev < events.size() && events[ev].offset <= pos)
         {
             auto& e = events[ev++];
-            if (e.on) noteOn (e.note, e.vel, e.accent, e.slide, p);
+            if (e.on) noteOn (e.note, e.vel, e.accent, e.slide, e.fx, p);
             else noteOff (e.note, p);
         }
         int end = ev < events.size() ? events[ev].offset : numSamples;
-        end = juce::jmin (end, pos + 32);   // LFO control rate
+        end = juce::jmin (end, pos + 32);
         if (end <= pos) end = pos + 1;
 
-        const double phase = (ppqStart + ppqPerSample * pos) / lfoBeats;
-        const int cycle = (int) std::floor (phase);
-        if (cycle != lastShCycle) { lastShCycle = cycle; shValue = rng.nextFloat() * 2.0f - 1.0f; }
-        mod.lfo = lfoShape (p.lfoShape, phase, shValue);
+        const double beat = ppqStart + ppqPerSample * pos;
+        float lfoVals[2];
+        for (int l = 0; l < 2; ++l)
+        {
+            const double phase = beat / lfoBeats[l];
+            const int cycle = (int) std::floor (phase);
+            if (cycle != lastShCycle[l]) { lastShCycle[l] = cycle; shValue[l] = rng.nextFloat() * 2.0f - 1.0f; }
+            lfoVals[l] = lfoShape (lfoShapes[l], phase, shValue[l]);
+        }
+        mod.lfo = lfoVals[0];
+        mod.lfo2 = lfoVals[1];
+        mod.arcCut = seqRunning ? g.arc * arcCurve (std::fmod (beat, patternBeats)) : 0.0f;
 
-        renderVoices (sl + pos, srr + pos, end - pos, p, mod);
+        for (auto& v : voices) v.render (sl + pos, srr + pos, end - pos, p, mod);
         pos = end;
     }
 
+    // ---- rhythmic gate (before the effects, so echoes and reverb ring through) ----
+    if (p.gate > 0.001f)
+    {
+        const auto bits = gatePatterns[juce::jlimit (0, 5, p.gatePattern)];
+        const float coeff = 1.0f - std::exp (-1.0f / (0.003f * (float) sr));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const double b = ppqStart + ppqPerSample * i;
+            const int step = ((int) std::floor (b * 4.0)) & 15;
+            const bool open = ((bits >> (15 - step)) & 1) != 0;
+            const float target = open ? 1.0f : 1.0f - p.gate;
+            gateGain += (target - gateGain) * coeff;
+            sl[i] *= gateGain; srr[i] *= gateGain;
+        }
+    }
+
+    auto* L = out.getWritePointer (0);
     juce::FloatVectorOperations::copy (L, sl, numSamples);
-    if (R != nullptr) juce::FloatVectorOperations::copy (R, srr, numSamples);
+    if (out.getNumChannels() > 1) juce::FloatVectorOperations::copy (out.getWritePointer (1), srr, numSamples);
 
     processFx (out, p, tr, ppqStart, ppqPerSample);
 }
@@ -284,7 +351,6 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
     auto* l = buf.getWritePointer (0);
     auto* r = buf.getWritePointer (1);
 
-    // Saturation
     if (p.sat > 0.001f)
     {
         const float d = 1.0f + p.sat * 6.0f, norm = 1.0f / fastTanh (d * 0.5f);
@@ -295,7 +361,6 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
         }
     }
 
-    // Bitcrush
     if (p.crush > 0.001f)
     {
         const float levels = std::exp2 (16.0f - p.crush * 12.0f);
@@ -316,38 +381,59 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
     juce::dsp::AudioBlock<float> block (buf);
     juce::dsp::ProcessContextReplacing<float> ctx (block);
 
-    // Chorus
     if (p.chorus > 0.001f)
     {
-        chorus.setMix (p.chorus * 0.6f);
-        chorus.process (ctx);
-    }
-
-    // Tempo-synced ping-pong delay
-    if (p.delayMix > 0.001f)
-    {
-        const int dlen = delayBuf.getNumSamples();
-        const double secs = syncBeats[juce::jlimit (0, 12, p.delayTime)] * 60.0 / juce::jlimit (20.0, 999.0, tr.bpm);
-        const int dsamp = juce::jlimit (1, dlen - 2, (int) (secs * sr));
-        auto* dl = delayBuf.getWritePointer (0);
-        auto* dr = delayBuf.getWritePointer (1);
-        const float glp = std::tan (juce::MathConstants<float>::pi * 4500.0f / (float) sr);
-        const float ghp = std::tan (juce::MathConstants<float>::pi * 250.0f / (float) sr);
-        for (int i = 0; i < n; ++i)
+        if (p.chorusMode == 1)
+            for (int i = 0; i < n; ++i) vintage.process (l[i], r[i], p.chorus);
+        else
         {
-            int rp = delayWrite - dsamp; if (rp < 0) rp += dlen;
-            float yl = dl[rp], yr = dr[rp];
-            float fl = delayHpL.process (delayLpL.process (yr, glp, 1.2f).lp, ghp, 1.2f).hp;   // cross = ping-pong
-            float fr = delayHpR.process (delayLpR.process (yl, glp, 1.2f).lp, ghp, 1.2f).hp;
-            dl[delayWrite] = 0.5f * (l[i] + r[i]) + fl * p.delayFb;
-            dr[delayWrite] = fr * p.delayFb;
-            if (++delayWrite >= dlen) delayWrite = 0;
-            l[i] += yl * p.delayMix;
-            r[i] += yr * p.delayMix;
+            chorus.setMix (p.chorus * 0.6f);
+            chorus.process (ctx);
         }
     }
 
-    // Reverb
+    // ---- delay: digital ping-pong or tape, plus automatic throws ----------------------
+    const float throwDecay = std::exp (-1.0f / (float) (60.0 / juce::jlimit (20.0, 999.0, tr.bpm) * 1.5 * sr));
+    const float wet = juce::jmax (p.delayMix, throwEnv > 0.001f ? throwAmount * 0.7f : 0.0f);
+    if (wet > 0.001f || throwEnv > 0.001f)
+    {
+        const int dlen = delayBuf.getNumSamples();
+        const double secs = syncBeats[juce::jlimit (0, 12, p.delayTime)] * 60.0 / juce::jlimit (20.0, 999.0, tr.bpm);
+        const float dsamp = (float) juce::jlimit (2.0, (double) dlen - 4.0, secs * sr);
+        auto* dl = delayBuf.getWritePointer (0);
+        auto* dr = delayBuf.getWritePointer (1);
+        const bool tape = p.delayMode == 1;
+        const float glp = std::tan (juce::MathConstants<float>::pi * (tape ? 2800.0f : 4500.0f) / (float) sr);
+        const float ghp = std::tan (juce::MathConstants<float>::pi * 250.0f / (float) sr);
+        const float baseIn = wet > 0.0f ? p.delayMix / wet : 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            float d = dsamp;
+            if (tape)
+            {   // wow & flutter
+                tapePhase += 1.0f / (float) sr;
+                if (tapePhase > 1000.0f) tapePhase -= 1000.0f;
+                d += (float) sr * (0.0012f * std::sin (juce::MathConstants<float>::twoPi * 0.45f * tapePhase)
+                                 + 0.0002f * std::sin (juce::MathConstants<float>::twoPi * 6.1f * tapePhase));
+            }
+            float rp = (float) delayWrite - d; if (rp < 0) rp += (float) dlen;
+            const int i0 = (int) rp; const float f = rp - (float) i0; const int i1 = (i0 + 1) % dlen;
+            const float yl = dl[i0] + f * (dl[i1] - dl[i0]);
+            const float yr = dr[i0] + f * (dr[i1] - dr[i0]);
+            float fl = delayHpL.process (delayLpL.process (yr, glp, 1.2f).lp, ghp, 1.2f).hp;
+            float fr = delayHpR.process (delayLpR.process (yl, glp, 1.2f).lp, ghp, 1.2f).hp;
+            if (tape) { fl = fastTanh (fl * 1.3f) * 0.8f; fr = fastTanh (fr * 1.3f) * 0.8f; }
+            const float inGain = juce::jmin (1.0f, baseIn + throwEnv);
+            throwEnv *= throwDecay;
+            const float fb = juce::jmax (p.delayFb, throwEnv > 0.01f ? 0.5f : 0.0f);
+            dl[delayWrite] = 0.5f * (l[i] + r[i]) * inGain + fl * fb;
+            dr[delayWrite] = fr * fb;
+            if (++delayWrite >= dlen) delayWrite = 0;
+            l[i] += yl * wet;
+            r[i] += yr * wet;
+        }
+    }
+
     if (p.reverbMix > 0.001f)
     {
         juce::dsp::Reverb::Parameters rp;
@@ -360,7 +446,6 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
         reverb.process (ctx);
     }
 
-    // Stereo width + sidechain pump + volume
     const float vol = juce::Decibels::decibelsToGain (p.volume);
     for (int i = 0; i < n; ++i)
     {
@@ -377,7 +462,6 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
         gain *= pumpGain.getNextValue();
 
         float a = (m + s) * gain, b = (m - s) * gain;
-        // gentle safety clipper
         auto soft = [] (float x) { return std::abs (x) < 0.9f ? x : std::copysign (0.9f + 0.1f * fastTanh ((std::abs (x) - 0.9f) * 10.0f), x); };
         l[i] = soft (a); r[i] = soft (b);
     }

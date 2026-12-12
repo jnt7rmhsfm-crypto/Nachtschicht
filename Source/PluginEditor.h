@@ -65,6 +65,7 @@ private:
     NachtschichtProcessor& proc;
     std::shared_ptr<const ns::Pattern> pattern;
     int step = -1;
+    bool waiting = false;
 };
 
 /** A tile you drag into FL Studio; it creates the file when the drag starts. */
@@ -113,15 +114,20 @@ private:
     juce::TextButton diceBtn, mutateBtn { "Mutieren" }, undoBtn { "Undo" };
     Toggle genOn, lockSound, lockKey, lockRhythm, lockNotes;
     Choice key, scale, groove, role;
-    Knob density, swing, octave;
+    Choice form, harmony, trigger;
+    Knob density, swing, octave, arc, candy;
     PatternView patternView;
     DragTile midiTile, wavTile;
 
     // sound
     juce::OwnedArray<juce::Component> soundControls;
     struct Section { juce::String title; juce::Rectangle<int> area; };
-    std::vector<Section> sections;
-    std::vector<std::pair<juce::Component*, juce::Rectangle<int>>> layout;
+    struct Placed { juce::Component* comp; juce::Rectangle<int> area; int page; };
+    std::vector<Section> sections[2];
+    std::vector<Placed> layout;
+    juce::TextButton pageBtn[2];
+    int page = 0;
+    void showPage (int p);
 
     int lastVersion = -1;
 };

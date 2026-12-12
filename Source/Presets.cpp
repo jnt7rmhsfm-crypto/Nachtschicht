@@ -1,5 +1,6 @@
 #include "Presets.h"
 #include "PresetTrims.h"
+#include "Pattern.h"
 
 namespace ns
 {
@@ -12,7 +13,7 @@ namespace
 // sync: 0 1/32 1 1/16 2 1/16T 3 1/8 4 1/8T 5 1/8P 6 1/4 7 1/4T 8 1/4P 9 1/2 10 1 Takt 11 2 Takte 12 4 Takte
 // lfo target: 0 Cutoff 1 Pitch 2 Vol 3 Pan 4 Vokal       lfo shape: 0 Sin 1 Tri 2 Saw 3 Sqr 4 S&H
 
-struct Arche { const char* name; const char* cat; Role role; V v; };
+struct Arche { const char* name; const char* cat; Role role; V v; int style = 0; };
 
 std::vector<Arche> archetypes()
 {
@@ -88,6 +89,69 @@ std::vector<Arche> archetypes()
         { "Impact Drop", "FX", Role::FX, { {"osc1Wave",4},{"oscMix",0},{"noiseLevel",0.4f},{"subLevel",0.6f},{"cutoff",2000},{"envAmt",-0.6f},{"fD",1.5f},{"aD",2},{"aS",0},{"aR",1.5f},{"reverbMix",0.6f} } },
         { "Space Sweep", "FX", Role::FX, { {"osc1Wave",0},{"oscMix",0},{"unison",7},{"filterType",2},{"cutoff",300},{"fA",4},{"fS",1},{"envAmt",0.9f},{"aA",1},{"aS",1},{"aR",2},{"reverbMix",0.7f},{"delayMix",0.4f},{"subLevel",0} } },
 
+        // ---------------- v2: new engines ----------------
+        { "Ladder Sub Groove", "Bass", Role::Bass, { {"osc1Wave",0},{"osc2Wave",1},{"osc2Semi",-12},{"oscMix",0.3f},{"subLevel",0.45f},{"filterType",4},{"cutoff",280},{"reso",0.45f},{"envAmt",0.55f},{"fD",0.17f},{"fS",0},{"aD",0.25f},{"aS",0.45f},{"aR",0.06f},{"drive",0.3f},{"polyMode",1},{"m1Src",3},{"m1Dst",0},{"m1Amt",0.35f},{"delayMix",0},{"reverbMix",0} } },
+        { "303 Night", "Bass", Role::Bass, { {"osc1Wave",0},{"oscMix",0},{"subLevel",0.15f},{"filterType",5},{"cutoff",330},{"reso",0.82f},{"envAmt",0.7f},{"fD",0.18f},{"fS",0},{"accent",0.9f},{"polyMode",2},{"glide",0.06f},{"drive",0.4f},{"m1Src",3},{"m1Dst",0},{"m1Amt",0.3f},{"delayMix",0.1f},{"delayMode",1},{"reverbMix",0.03f} } },
+        { "Fold Bass", "Bass", Role::Bass, { {"osc1Wave",10},{"shape",0.35f},{"osc2Wave",4},{"osc2Semi",-12},{"oscMix",0.35f},{"subLevel",0.4f},{"cutoff",900},{"reso",0.2f},{"envAmt",0.35f},{"fD",0.15f},{"aD",0.2f},{"aS",0.5f},{"aR",0.05f},{"lfo2Rate",9},{"lfo2Target",5},{"lfo2Depth",0.3f},{"polyMode",1},{"delayMix",0},{"reverbMix",0} } },
+        { "FM Bass Knock", "Bass", Role::Bass, { {"osc1Wave",8},{"fmRatio",1},{"shape",0.45f},{"oscMix",0},{"subLevel",0.45f},{"cutoff",1400},{"envAmt",0.3f},{"fD",0.1f},{"aD",0.18f},{"aS",0.2f},{"aR",0.05f},{"pEnvAmt",5},{"pEnvDecay",0.03f},{"polyMode",1},{"delayMix",0},{"reverbMix",0} } },
+        { "Sync Growl Bass", "Bass", Role::Bass, { {"osc1Wave",9},{"shape",0.4f},{"osc2Wave",0},{"osc2Semi",-12},{"oscMix",0.3f},{"subLevel",0.4f},{"cutoff",700},{"reso",0.3f},{"envAmt",0.4f},{"fD",0.2f},{"lfoTarget",5},{"lfoRate",5},{"lfoDepth",0.35f},{"drive",0.35f},{"polyMode",1},{"delayMix",0},{"reverbMix",0} } },
+        { "Vintage Moog Bass", "Bass", Role::Bass, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",6},{"oscMix",0.5f},{"subLevel",0.35f},{"filterType",6},{"cutoff",450},{"reso",0.3f},{"envAmt",0.5f},{"fD",0.22f},{"fS",0.1f},{"aD",0.3f},{"aS",0.6f},{"aR",0.07f},{"drift",0.35f},{"polyMode",1},{"glide",0.02f},{"delayMix",0},{"reverbMix",0.03f} } },
+
+        { "Supersaw Rave Stab", "Stabs", Role::Stabs, { {"osc1Wave",7},{"uniDetune",0.45f},{"oscMix",0},{"cutoff",2600},{"reso",0.15f},{"envAmt",0.4f},{"fD",0.15f},{"fS",0},{"aD",0.28f},{"aS",0},{"aR",0.15f},{"reverbMix",0.3f},{"delayMix",0.2f},{"pump",0.4f},{"subLevel",0},{"width",1.4f} } },
+        { "Brass Stab", "Stabs", Role::Stabs, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",9},{"filterType",6},{"cutoff",700},{"reso",0.1f},{"envAmt",0.6f},{"fA",0.03f},{"fD",0.25f},{"fS",0.2f},{"aA",0.01f},{"aD",0.3f},{"aS",0.3f},{"aR",0.12f},{"pEnvAmt",-1.5f},{"pEnvDecay",0.05f},{"drift",0.3f},{"reverbMix",0.2f},{"subLevel",0} } },
+        { "Gated Chord Stab", "Stabs", Role::Stabs, { {"osc1Wave",0},{"osc2Wave",1},{"osc2Detune",10},{"unison",3},{"cutoff",1500},{"envAmt",0.25f},{"aD",0.6f},{"aS",0.6f},{"aR",0.2f},{"gate",1},{"gatePattern",1},{"reverbMix",0.25f},{"delayMix",0.15f},{"subLevel",0} } },
+        { "Vintage Chord Mem", "Chords", Role::Chords, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.4f},{"filterType",6},{"cutoff",1300},{"reso",0.2f},{"envAmt",0.4f},{"fD",0.35f},{"aD",0.7f},{"aS",0.35f},{"aR",0.3f},{"chorus",0.45f},{"chorusMode",1},{"drift",0.4f},{"reverbMix",0.25f},{"subLevel",0} } },
+        { "Trance Gate Chords", "Chords", Role::Chords, { {"osc1Wave",7},{"uniDetune",0.35f},{"oscMix",0},{"cutoff",1800},{"envAmt",0.1f},{"aA",0.01f},{"aS",0.9f},{"aR",0.2f},{"gate",1},{"gatePattern",2},{"reverbMix",0.3f},{"delayMix",0.2f},{"subLevel",0} } },
+
+        { "FM Bell", "Plucks", Role::Pluck, { {"osc1Wave",8},{"fmRatio",4},{"shape",0.5f},{"osc2Wave",4},{"osc2Semi",12},{"oscMix",0.15f},{"cutoff",7000},{"envAmt",0},{"aD",0.6f},{"aS",0},{"aR",0.4f},{"m1Src",2},{"m1Dst",5},{"m1Amt",0.5f},{"reverbMix",0.35f},{"delayMix",0.25f},{"delayMode",1},{"subLevel",0} } },
+        { "Kalimba", "Plucks", Role::Pluck, { {"osc1Wave",8},{"fmRatio",3},{"shape",0.25f},{"oscMix",0},{"cutoff",5000},{"envAmt",0},{"aD",0.3f},{"aS",0},{"aR",0.2f},{"pEnvAmt",2},{"pEnvDecay",0.015f},{"reverbMix",0.25f},{"subLevel",0} } },
+        { "Steel Drum", "Plucks", Role::Pluck, { {"osc1Wave",8},{"fmRatio",2},{"shape",0.35f},{"osc2Wave",4},{"osc2Semi",19},{"oscMix",0.2f},{"filterType",1},{"cutoff",3500},{"envAmt",0.2f},{"aD",0.4f},{"aS",0},{"aR",0.2f},{"chorus",0.2f},{"reverbMix",0.25f},{"delayMix",0.15f},{"subLevel",0} } },
+        { "Sync Pluck", "Plucks", Role::Pluck, { {"osc1Wave",9},{"shape",0.5f},{"oscMix",0},{"cutoff",1800},{"reso",0.25f},{"envAmt",0.5f},{"fD",0.12f},{"fS",0},{"aD",0.22f},{"aS",0},{"m1Src",2},{"m1Dst",5},{"m1Amt",0.6f},{"delayMix",0.25f},{"reverbMix",0.2f},{"subLevel",0} } },
+        { "Vox Chop Pluck", "Vocal", Role::Pluck, { {"osc1Wave",0},{"osc2Wave",2},{"formant",0.9f},{"vowel",0.15f},{"lfo2Target",4},{"lfo2Rate",1},{"lfo2Shape",4},{"lfo2Depth",0.7f},{"cutoff",4500},{"envAmt",0},{"aD",0.12f},{"aS",0},{"aR",0.06f},{"pEnvAmt",-2},{"pEnvDecay",0.04f},{"delayMix",0.2f},{"reverbMix",0.2f},{"subLevel",0} } },
+
+        { "Sync Lead", "Leads", Role::Lead, { {"osc1Wave",9},{"shape",0.3f},{"osc2Wave",0},{"osc2Detune",8},{"cutoff",2200},{"reso",0.2f},{"envAmt",0.3f},{"lfoTarget",5},{"lfoRate",9},{"lfoDepth",0.4f},{"polyMode",2},{"glide",0.05f},{"aS",0.8f},{"delayMix",0.25f},{"reverbMix",0.2f},{"subLevel",0} } },
+        { "Flute Night", "Leads", Role::Lead, { {"osc1Wave",4},{"osc2Wave",3},{"oscMix",0.2f},{"noiseLevel",0.08f},{"filterType",1},{"cutoff",3500},{"envAmt",0},{"aA",0.04f},{"aS",0.85f},{"aR",0.2f},{"lfoTarget",1},{"lfoRate",6},{"lfoDepth",0.06f},{"polyMode",2},{"glide",0.06f},{"reverbMix",0.35f},{"delayMix",0.2f},{"subLevel",0} } },
+        { "Brass Lead", "Leads", Role::Lead, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",10},{"filterType",6},{"cutoff",900},{"reso",0.1f},{"envAmt",0.55f},{"fA",0.05f},{"fD",0.4f},{"fS",0.35f},{"aA",0.02f},{"aS",0.85f},{"pEnvAmt",-1},{"pEnvDecay",0.06f},{"polyMode",2},{"glide",0.04f},{"drift",0.3f},{"reverbMix",0.25f},{"subLevel",0} } },
+        { "Supersaw Lead", "Leads", Role::Lead, { {"osc1Wave",7},{"uniDetune",0.4f},{"oscMix",0},{"cutoff",3000},{"envAmt",0.2f},{"polyMode",2},{"glide",0.03f},{"aS",0.85f},{"delayMix",0.3f},{"delayMode",1},{"reverbMix",0.3f},{"subLevel",0},{"width",1.4f} } },
+
+        { "Vintage Pad", "Pads", Role::Pad, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.35f},{"filterType",6},{"cutoff",900},{"reso",0.15f},{"aA",0.9f},{"aS",0.85f},{"aR",1.6f},{"chorus",0.6f},{"chorusMode",1},{"drift",0.5f},{"lfo2Target",0},{"lfo2Rate",12},{"lfo2Depth",0.25f},{"reverbMix",0.45f},{"subLevel",0} } },
+        { "FM Glass Pad", "Pads", Role::Pad, { {"osc1Wave",8},{"fmRatio",2},{"shape",0.2f},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.3f},{"cutoff",4000},{"envAmt",0},{"aA",1.2f},{"aS",0.8f},{"aR",2},{"lfoTarget",5},{"lfoRate",11},{"lfoDepth",0.3f},{"reverbMix",0.55f},{"subLevel",0} } },
+
+        { "Acid Arp", "Arps", Role::Arp, { {"osc1Wave",0},{"oscMix",0},{"filterType",5},{"cutoff",500},{"reso",0.75f},{"envAmt",0.6f},{"fD",0.12f},{"fS",0},{"aD",0.15f},{"aS",0},{"accent",0.8f},{"lfo2Target",0},{"lfo2Rate",12},{"lfo2Depth",0.3f},{"delayMix",0.25f},{"delayMode",1},{"subLevel",0} } },
+        { "FM Bell Arp", "Arps", Role::Arp, { {"osc1Wave",8},{"fmRatio",5},{"shape",0.35f},{"oscMix",0},{"cutoff",6000},{"envAmt",0},{"aD",0.25f},{"aS",0},{"delayMix",0.3f},{"reverbMix",0.3f},{"subLevel",0} } },
+
+        // ---------------- Percussion (melodic perc that plays its own groove) ----------------
+        { "Bongo", "Percussion", Role::Perc, { {"osc1Wave",4},{"oscMix",0},{"subLevel",0},{"noiseLevel",0.05f},{"cutoff",3000},{"envAmt",0},{"aD",0.12f},{"aS",0},{"aR",0.05f},{"pEnvAmt",7},{"pEnvDecay",0.02f},{"reverbMix",0.12f},{"delayMix",0} } },
+        { "Conga", "Percussion", Role::Perc, { {"osc1Wave",4},{"osc2Wave",3},{"oscMix",0.15f},{"subLevel",0},{"noiseLevel",0.04f},{"cutoff",2200},{"envAmt",0},{"aD",0.2f},{"aS",0},{"aR",0.06f},{"pEnvAmt",5},{"pEnvDecay",0.03f},{"reverbMix",0.12f},{"delayMix",0} } },
+        { "Rimshot", "Percussion", Role::Perc, { {"osc1Wave",3},{"osc2Wave",1},{"osc2Semi",7},{"oscMix",0.4f},{"subLevel",0},{"noiseLevel",0.3f},{"filterType",2},{"cutoff",1800},{"reso",0.4f},{"envAmt",0},{"aD",0.05f},{"aS",0},{"aR",0.03f},{"pEnvAmt",12},{"pEnvDecay",0.008f},{"reverbMix",0.15f},{"delayMix",0} } },
+        { "Clave", "Percussion", Role::Perc, { {"osc1Wave",4},{"osc2Wave",4},{"osc2Semi",24},{"oscMix",1},{"subLevel",0},{"filterType",2},{"cutoff",2500},{"reso",0.5f},{"envAmt",0},{"aD",0.06f},{"aS",0},{"aR",0.03f},{"reverbMix",0.15f},{"delayMix",0.1f} } },
+        { "Cowbell", "Percussion", Role::Perc, { {"osc1Wave",1},{"osc2Wave",1},{"osc2Semi",7},{"oscMix",0.5f},{"subLevel",0},{"filterType",2},{"cutoff",900},{"reso",0.45f},{"envAmt",0},{"aD",0.15f},{"aS",0},{"aR",0.05f},{"reverbMix",0.1f},{"delayMix",0} } },
+        { "Wood Block", "Percussion", Role::Perc, { {"osc1Wave",3},{"oscMix",0},{"subLevel",0},{"filterType",2},{"cutoff",1500},{"reso",0.6f},{"envAmt",0},{"aD",0.07f},{"aS",0},{"aR",0.03f},{"pEnvAmt",3},{"pEnvDecay",0.01f},{"reverbMix",0.12f},{"delayMix",0} } },
+        { "Tom Low", "Percussion", Role::Perc, { {"osc1Wave",4},{"oscMix",0},{"subLevel",0.2f},{"noiseLevel",0.03f},{"cutoff",1500},{"envAmt",0},{"aD",0.3f},{"aS",0},{"aR",0.1f},{"pEnvAmt",12},{"pEnvDecay",0.05f},{"reverbMix",0.15f},{"delayMix",0} } },
+        { "Shaker Tick", "Percussion", Role::Perc, { {"osc1Wave",4},{"oscMix",0},{"subLevel",0},{"noiseLevel",1},{"filterType",3},{"cutoff",5000},{"reso",0.2f},{"envAmt",0},{"aD",0.09f},{"aS",0},{"aR",0.03f},{"velSens",0.9f},{"reverbMix",0.1f},{"delayMix",0} } },
+        { "Metal Tick", "Percussion", Role::Perc, { {"osc1Wave",8},{"fmRatio",7},{"shape",0.7f},{"oscMix",0},{"subLevel",0},{"filterType",3},{"cutoff",2500},{"envAmt",0},{"aD",0.06f},{"aS",0},{"aR",0.04f},{"reverbMix",0.12f},{"delayMix",0.15f} } },
+        { "FM Perc Pluck", "Percussion", Role::Perc, { {"osc1Wave",8},{"fmRatio",3},{"shape",0.5f},{"oscMix",0},{"subLevel",0},{"cutoff",4000},{"envAmt",0},{"aD",0.1f},{"aS",0},{"aR",0.05f},{"pEnvAmt",4},{"pEnvDecay",0.01f},{"m1Src",2},{"m1Dst",5},{"m1Amt",0.6f},{"reverbMix",0.15f},{"delayMix",0.15f} } },
+
+        // ---------------- Funk & Disco (instrument-specific patterns) ----------------
+        { "Rhodes Classic", "Keys & Funk", Role::Chords, { {"osc1Wave",8},{"fmRatio",1},{"shape",0.3f},{"osc2Wave",4},{"osc2Semi",24},{"oscMix",0.12f},{"filterType",1},{"cutoff",3200},{"envAmt",0.15f},{"aD",1.6f},{"aS",0.15f},{"aR",0.35f},{"keyTrack",0.6f},{"m1Src",3},{"m1Dst",5},{"m1Amt",0.45f},{"lfoTarget",2},{"lfoRate",4},{"lfoDepth",0.12f},{"chorus",0.35f},{"chorusMode",1},{"reverbMix",0.2f},{"subLevel",0} }, StyleRhodes },
+        { "Rhodes Bark", "Keys & Funk", Role::Chords, { {"osc1Wave",8},{"fmRatio",1},{"shape",0.55f},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.15f},{"filterType",1},{"cutoff",2600},{"envAmt",0.25f},{"fD",0.3f},{"aD",1.2f},{"aS",0.2f},{"aR",0.3f},{"drive",0.35f},{"m1Src",3},{"m1Dst",5},{"m1Amt",0.6f},{"lfoTarget",3},{"lfoRate",3},{"lfoDepth",0.35f},{"reverbMix",0.18f},{"subLevel",0} }, StyleRhodes },
+        { "Hammond Rotor", "Keys & Funk", Role::Stabs, { {"osc1Wave",5},{"osc2Wave",5},{"osc2Semi",12},{"oscMix",0.35f},{"filterType",1},{"cutoff",4500},{"reso",0},{"envAmt",0.05f},{"aA",0.004f},{"aD",0.4f},{"aS",0.75f},{"aR",0.08f},{"lfoTarget",3},{"lfoRate",1},{"lfoDepth",0.45f},{"lfo2Target",1},{"lfo2Rate",1},{"lfo2Depth",0.04f},{"chorus",0.3f},{"chorusMode",1},{"drive",0.3f},{"sat",0.25f},{"reverbMix",0.15f},{"subLevel",0} }, StyleOrgan },
+        { "Clav Funk", "Keys & Funk", Role::Stabs, { {"osc1Wave",2},{"pulseWidth",0.15f},{"osc2Wave",2},{"osc2Semi",12},{"oscMix",0.25f},{"filterType",1},{"cutoff",900},{"reso",0.3f},{"envAmt",0.65f},{"fD",0.09f},{"fS",0},{"aD",0.2f},{"aS",0},{"aR",0.05f},{"keyTrack",0.5f},{"m1Src",3},{"m1Dst",0},{"m1Amt",0.4f},{"reverbMix",0.1f},{"delayMix",0.1f},{"subLevel",0} }, StyleClav },
+        { "Funk Guitar Mute", "Keys & Funk", Role::Stabs, { {"osc1Wave",2},{"pulseWidth",0.22f},{"osc2Wave",0},{"osc2Detune",6},{"oscMix",0.3f},{"noiseLevel",0.06f},{"filterType",2},{"cutoff",1400},{"reso",0.35f},{"envAmt",0.35f},{"fD",0.05f},{"fS",0},{"aD",0.07f},{"aS",0},{"aR",0.03f},{"velSens",0.8f},{"reverbMix",0.12f},{"delayMix",0.08f},{"subLevel",0} }, StyleGuitar },
+        { "Funk Guitar Wah", "Keys & Funk", Role::Stabs, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.3f},{"oscMix",0.35f},{"noiseLevel",0.04f},{"filterType",2},{"cutoff",900},{"reso",0.6f},{"envAmt",0.2f},{"aD",0.12f},{"aS",0},{"aR",0.04f},{"lfoTarget",0},{"lfoRate",6},{"lfoShape",1},{"lfoDepth",0.55f},{"m1Src",3},{"m1Dst",0},{"m1Amt",0.35f},{"reverbMix",0.12f},{"delayMix",0.12f},{"subLevel",0} }, StyleGuitar },
+        { "Offbeat Guitar Chop", "Keys & Funk", Role::Stabs, { {"osc1Wave",2},{"pulseWidth",0.3f},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.25f},{"filterType",1},{"cutoff",2200},{"reso",0.2f},{"envAmt",0.3f},{"fD",0.06f},{"aD",0.1f},{"aS",0},{"aR",0.04f},{"delayMix",0.22f},{"delayTime",5},{"reverbMix",0.18f},{"subLevel",0} }, StyleGuitar },
+        { "Disco Strings", "Keys & Funk", Role::Stabs, { {"osc1Wave",7},{"uniDetune",0.3f},{"oscMix",0},{"filterType",1},{"cutoff",3800},{"envAmt",0.15f},{"aA",0.01f},{"aD",0.35f},{"aS",0.35f},{"aR",0.22f},{"chorus",0.4f},{"chorusMode",1},{"reverbMix",0.3f},{"pump",0.3f},{"subLevel",0},{"width",1.4f} }, StyleDisco },
+        { "Sax Stab", "Keys & Funk", Role::Stabs, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.35f},{"oscMix",0.4f},{"noiseLevel",0.05f},{"formant",0.4f},{"vowel",0.65f},{"filterType",6},{"cutoff",1200},{"reso",0.15f},{"envAmt",0.5f},{"fA",0.02f},{"fD",0.2f},{"fS",0.3f},{"aA",0.01f},{"aD",0.25f},{"aS",0.3f},{"aR",0.1f},{"pEnvAmt",-1.5f},{"pEnvDecay",0.06f},{"drift",0.35f},{"reverbMix",0.2f},{"subLevel",0} }, StyleHorns },
+        { "Trumpet Stab", "Keys & Funk", Role::Stabs, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",5},{"oscMix",0.45f},{"filterType",6},{"cutoff",1600},{"reso",0.1f},{"envAmt",0.55f},{"fA",0.025f},{"fD",0.15f},{"fS",0.35f},{"aA",0.008f},{"aD",0.2f},{"aS",0.35f},{"aR",0.08f},{"pEnvAmt",-2},{"pEnvDecay",0.04f},{"drift",0.25f},{"reverbMix",0.2f},{"delayMix",0.1f},{"subLevel",0} }, StyleHorns },
+        { "Juno Chords", "Keys & Funk", Role::Chords, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.4f},{"oscMix",0.5f},{"subLevel",0.1f},{"filterType",1},{"cutoff",1500},{"reso",0.15f},{"envAmt",0.2f},{"aA",0.01f},{"aD",0.8f},{"aS",0.7f},{"aR",0.35f},{"lfo2Target",5},{"lfo2Rate",9},{"lfo2Depth",0.3f},{"chorus",0.6f},{"chorusMode",1},{"drift",0.3f},{"reverbMix",0.25f} }, StyleJuno },
+        { "Juno Hollow", "Keys & Funk", Role::Chords, { {"osc1Wave",2},{"pulseWidth",0.25f},{"osc2Wave",1},{"osc2Semi",12},{"oscMix",0.3f},{"subLevel",0},{"filterType",1},{"cutoff",1100},{"reso",0.25f},{"envAmt",0.3f},{"fD",0.5f},{"aA",0.005f},{"aD",0.6f},{"aS",0.5f},{"aR",0.3f},{"chorus",0.7f},{"chorusMode",1},{"reverbMix",0.3f},{"width",1.3f} }, StyleJuno },
+        { "Donk Bounce", "Bass", Role::Bass, { {"osc1Wave",1},{"osc2Wave",4},{"osc2Semi",12},{"oscMix",0.35f},{"subLevel",0.3f},{"filterType",2},{"cutoff",700},{"reso",0.55f},{"envAmt",0.45f},{"fD",0.07f},{"fS",0},{"aD",0.13f},{"aS",0},{"aR",0.04f},{"pEnvAmt",7},{"pEnvDecay",0.02f},{"polyMode",1},{"delayMix",0},{"reverbMix",0.04f} }, StyleDonk },
+        { "Donk Pipe", "Bass", Role::Bass, { {"osc1Wave",8},{"fmRatio",2},{"shape",0.4f},{"oscMix",0},{"subLevel",0.35f},{"cutoff",1600},{"envAmt",0.3f},{"fD",0.08f},{"aD",0.15f},{"aS",0},{"aR",0.04f},{"pEnvAmt",12},{"pEnvDecay",0.015f},{"polyMode",1},{"delayMix",0},{"reverbMix",0.04f} }, StyleDonk },
+        { "Talkbox Hook", "Vocal", Role::Lead, { {"osc1Wave",0},{"osc2Wave",2},{"pulseWidth",0.3f},{"oscMix",0.4f},{"formant",1},{"vowel",0.2f},{"m1Src",2},{"m1Dst",4},{"m1Amt",0.6f},{"filterType",1},{"cutoff",3500},{"envAmt",0.2f},{"fA",0.04f},{"fD",0.25f},{"fS",0.3f},{"polyMode",2},{"glide",0.07f},{"aS",0.85f},{"aR",0.1f},{"delayMix",0.15f},{"reverbMix",0.2f},{"subLevel",0} }, StyleTalk },
+        { "Vocoder Hook", "Vocal", Role::Lead, { {"osc1Wave",7},{"uniDetune",0.2f},{"oscMix",0},{"noiseLevel",0.05f},{"formant",0.85f},{"vowel",0.35f},{"lfo2Target",4},{"lfo2Rate",3},{"lfo2Shape",4},{"lfo2Depth",0.4f},{"cutoff",4000},{"envAmt",0},{"polyMode",2},{"glide",0.04f},{"aS",0.85f},{"chorus",0.3f},{"delayMix",0.2f},{"reverbMix",0.25f},{"subLevel",0} }, StyleTalk },
+        { "Whistle", "Leads", Role::Lead, { {"osc1Wave",4},{"oscMix",0},{"noiseLevel",0.03f},{"filterType",1},{"cutoff",7000},{"reso",0},{"envAmt",0},{"keyTrack",0},{"aA",0.03f},{"aS",0.9f},{"aR",0.12f},{"lfoTarget",1},{"lfoRate",4},{"lfoDepth",0.08f},{"pEnvAmt",-3},{"pEnvDecay",0.06f},{"polyMode",2},{"glide",0.12f},{"reverbMix",0.35f},{"delayMix",0.25f},{"subLevel",0} }, StyleWhistle },
+        { "Cowbell 808", "Percussion", Role::Perc, { {"osc1Wave",1},{"osc2Wave",1},{"osc2Semi",7},{"osc2Detune",0},{"oscMix",0.5f},{"subLevel",0},{"filterType",2},{"cutoff",1100},{"reso",0.5f},{"envAmt",0},{"aD",0.18f},{"aS",0},{"aR",0.06f},{"reverbMix",0.1f},{"delayMix",0.08f} }, StyleCowbell },
+
         // ---------------- Help-Vibe (main reference) ----------------
         { "Help Bass", "Help-Vibe", Role::Bass, { {"osc1Wave",0},{"osc2Wave",1},{"osc2Semi",-12},{"oscMix",0.35f},{"subLevel",0.5f},{"cutoff",320},{"reso",0.4f},{"envAmt",0.55f},{"fD",0.16f},{"fS",0.05f},{"aD",0.22f},{"aS",0.4f},{"aR",0.06f},{"drive",0.3f},{"sat",0.2f},{"polyMode",1},{"glide",0.03f},{"pump",0.25f},{"delayMix",0},{"reverbMix",0} } },
         { "Help Stab", "Help-Vibe", Role::Stabs, { {"osc1Wave",5},{"osc2Wave",0},{"oscMix",0.35f},{"cutoff",1400},{"envAmt",0.45f},{"fD",0.12f},{"fS",0},{"aD",0.18f},{"aS",0},{"aR",0.12f},{"reverbMix",0.25f},{"delayMix",0.25f},{"pump",0.35f},{"subLevel",0} } },
@@ -133,10 +197,10 @@ const std::vector<Preset>& presetLibrary()
         std::vector<Preset> out;
         for (auto& a : archetypes())
         {
-            out.push_back ({ a.name, a.cat, a.role, a.v });
+            out.push_back ({ a.name, a.cat, a.role, a.v, a.style });
             for (auto& var : variations (a.role))
             {
-                Preset p { juce::String (a.name) + " " + var.name, a.cat, a.role, a.v };
+                Preset p { juce::String (a.name) + " " + var.name, a.cat, a.role, a.v, a.style };
                 var.apply (p.values, a.role);
                 out.push_back (p);
             }
