@@ -33,11 +33,13 @@ private:
     void noteOn (int note, float vel, bool accent, bool slide, const SoundParams&);
     void noteOff (int note, const SoundParams&);
     void allNotesOff();
+    void addEvent (const Event&);
     void renderVoices (float* l, float* r, int n, const SoundParams&, const ModState&);
     void processFx (juce::AudioBuffer<float>&, const SoundParams&, const Transport&, double ppqStart, double ppqPerSample);
 
     double sr = 44100.0;
-    std::array<Voice, 16> voices;
+    std::array<Voice, 12> voices;
+    std::vector<Event> events;
     juce::uint64 ageCounter = 0;
     std::vector<int> heldNotes;   // mono note stack
 

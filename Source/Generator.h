@@ -3,9 +3,11 @@
 
 namespace ns
 {
-/** Creates musical 8-bar patterns that fit the role of the current sound.
-    The structure is always: 2-bar motif (call) -> repeat -> repeat -> answer,
-    following a dark house/techno chord progression. */
+/** Builds 8-bar patterns from hand-written groove templates in the style of
+    dark, groovy house / tech house: offbeat and rolling basslines, sparse chord
+    stabs, short 2-4 note hooks. Randomness only chooses between templates and
+    small variations, so the result always stays in the vibe.
+    Form: motif (bars 1-2) -> repeat (3-4) -> repeat (5-6) -> answer (7-8). */
 class Generator
 {
 public:
@@ -22,15 +24,10 @@ public:
     Pattern generate (const Options&, const Pattern* previous, juce::Random&);
     Pattern mutate   (const Pattern&, const Options&, juce::Random&);
 
+    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; };
+
 private:
-    struct Hit { int step; int length; };
-    using Group = std::vector<int>;   // degrees sounding together
-
-    std::vector<Hit> makeRhythm (const Options&, juce::Random&);
-    std::vector<Group> makePitches (const std::vector<Hit>&, const Options&, juce::Random&);
-    std::array<int, 4> chooseProgression (juce::Random&, Role);
-
-    std::array<int, 4> progression { 0, 0, 5, 6 };
-    bool ninths = false;
+    std::vector<Hit> build (const Options&, juce::Random&);
+    std::array<int, 4> progression { 0, 0, 0, 0 };
 };
 } // namespace ns

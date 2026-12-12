@@ -404,9 +404,12 @@ void MainView::timerCallback()
     selectPresetInList();
     const bool hostRun = proc.hostIsPlaying.load();
     const bool on = hostRun || proc.preview.load();
-    previewBtn.setToggleState (on, dontSendNotification);
-    previewBtn.setButtonText (String::fromUTF8 (on ? "\u25A0  STOP" : "\u25B6  PLAY"));
-    previewBtn.setEnabled (! hostRun);
+    if (previewBtn.getToggleState() != on || previewBtn.isEnabled() == hostRun)
+    {
+        previewBtn.setToggleState (on, dontSendNotification);
+        previewBtn.setButtonText (String::fromUTF8 (on ? "\u25A0  STOP" : "\u25B6  PLAY"));
+        previewBtn.setEnabled (! hostRun);
+    }
 }
 
 void MainView::paint (Graphics& g)

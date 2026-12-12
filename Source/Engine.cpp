@@ -2,6 +2,13 @@
 
 namespace ns
 {
+static inline float fastTanh (float x)
+{
+    x = juce::jlimit (-3.0f, 3.0f, x);
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
 void Engine::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
@@ -16,7 +23,13 @@ void Engine::prepare (double sampleRate, int maxBlock)
     heldNotes.reserve (128);
     pendingOffs.reserve (512);
     transposeKeys.reserve (128);
+    events.reserve (1024);
     reset();
+}
+
+void Engine::addEvent (const Event& e)
+{
+    if (events.size() < events.capacity()) events.push_back (e);
 }
 
 void Engine::reset()
@@ -117,8 +130,7 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
 
     const bool seqRunning = g.on && tr.playing && pattern != nullptr;
 
-    std::vector<Event> events;
-    events.reserve (64);
+    events.clear();   // capacity reserved in prepare(): no allocation here
 
     // ---- incoming MIDI --------------------------------------------------------
     for (const auto meta : midi)
@@ -144,8 +156,8 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
         }
         else
         {
-            if (m.isNoteOn())  events.push_back ({ off, true, m.getNoteNumber(), m.getFloatVelocity(), m.getFloatVelocity() > 0.95f, false });
-            if (m.isNoteOff()) events.push_back ({ off, false, m.getNoteNumber(), 0, false, false });
+            if (m.isNoteOn())  addEvent ({ off, true, m.getNoteNumber(), m.getFloatVelocity(), m.getFloatVelocity() > 0.95f, false });
+            if (m.isNoteOff()) addEvent ({ off, false, m.getNoteNumber(), 0, false, false });
         }
         if (m.isAllNotesOff() || m.isAllSoundOff()) allNotesOff();
     }
@@ -153,7 +165,7 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
     // ---- sequencer ------------------------------------------------------------
     if (seqWasRunning && ! seqRunning)
     {
-        for (auto& po : pendingOffs) events.push_back ({ 0, false, po.note, 0, false, false });
+        for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false });
         pendingOffs.clear();
         transposeKeys.clear(); transpose = 0;
         currentStep = -1;
@@ -164,7 +176,7 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
         // transport jumped (loop, relocate)? -> release everything
         if (expectedPpq >= 0.0 && std::abs (ppqStart - expectedPpq) > 0.02)
         {
-            for (auto& po : pendingOffs) events.push_back ({ 0, false, po.note, 0, false, false });
+            for (auto& po : pendingOffs) addEvent ({ 0, false, po.note, 0, false, false });
             pendingOffs.clear();
         }
 
@@ -184,9 +196,9 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
                 {
                     const int off = juce::jlimit (0, numSamples - 1, (int) ((t - ppqStart) / ppqPerSample));
                     const int pitch = notePitch (n, role, g.key, g.scale, g.octave, transpose.load());
-                    events.push_back ({ off, true, pitch, n.velocity, n.accent, n.slide });
+                    addEvent ({ off, true, pitch, n.velocity, n.accent, n.slide });
                     const double len = n.length * 0.25 * (n.slide ? 1.0 : 0.9);
-                    pendingOffs.push_back ({ t + len, pitch });
+                    if (pendingOffs.size() < pendingOffs.capacity()) pendingOffs.push_back ({ t + len, pitch });
                 }
             }
         }
@@ -197,7 +209,7 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
             if (pendingOffs[i].ppq < ppqEnd)
             {
                 const int off = juce::jlimit (0, numSamples - 1, (int) ((pendingOffs[i].ppq - ppqStart) / ppqPerSample));
-                events.push_back ({ off, false, pendingOffs[i].note, 0, false, false });
+                addEvent ({ off, false, pendingOffs[i].note, 0, false, false });
                 pendingOffs[i] = pendingOffs.back();
                 pendingOffs.pop_back();
             }
@@ -213,11 +225,15 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
     seqWasRunning = seqRunning;
 
     // offs before ons at the same sample, so repeated notes retrigger cleanly
-    std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b)
+    // insertion sort: stable, allocation free, events are few and mostly ordered
+    for (size_t i = 1; i < events.size(); ++i)
     {
-        if (a.offset != b.offset) return a.offset < b.offset;
-        return ! a.on && b.on;
-    });
+        Event e = events[i];
+        size_t j = i;
+        auto before = [] (const Event& a, const Event& b) { return a.offset < b.offset || (a.offset == b.offset && ! a.on && b.on); };
+        while (j > 0 && before (e, events[j - 1])) { events[j] = events[j - 1]; --j; }
+        events[j] = e;
+    }
 
     // ---- LFO (tempo synced, follows the song position) ---------------------
     ModState mod;
@@ -271,11 +287,11 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
     // Saturation
     if (p.sat > 0.001f)
     {
-        const float d = 1.0f + p.sat * 6.0f, norm = 1.0f / std::tanh (d * 0.5f);
+        const float d = 1.0f + p.sat * 6.0f, norm = 1.0f / fastTanh (d * 0.5f);
         for (int i = 0; i < n; ++i)
         {
-            l[i] = l[i] + (std::tanh (l[i] * d) * norm * 0.5f - l[i]) * p.sat;
-            r[i] = r[i] + (std::tanh (r[i] * d) * norm * 0.5f - r[i]) * p.sat;
+            l[i] = l[i] + (fastTanh (l[i] * d) * norm * 0.5f - l[i]) * p.sat;
+            r[i] = r[i] + (fastTanh (r[i] * d) * norm * 0.5f - r[i]) * p.sat;
         }
     }
 
@@ -350,19 +366,19 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
     {
         float m = 0.5f * (l[i] + r[i]), s = 0.5f * (l[i] - r[i]) * p.width;
         float gain = vol;
-        if (p.pump > 0.001f)
+        if (p.pump > 0.001f && (i & 15) == 0)
         {
             const double beat = ppqStart + ppqPerSample * i;
             const float ph = (float) (beat - std::floor (beat));
             const float duck = ph < 0.02f ? ph / 0.02f : std::pow (juce::jmax (0.0f, 1.0f - (ph - 0.02f) / 0.5f), 1.6f);
             pumpGain.setTargetValue (1.0f - p.pump * 0.9f * duck);
         }
-        else pumpGain.setTargetValue (1.0f);
+        else if (p.pump <= 0.001f) pumpGain.setTargetValue (1.0f);
         gain *= pumpGain.getNextValue();
 
         float a = (m + s) * gain, b = (m - s) * gain;
         // gentle safety clipper
-        auto soft = [] (float x) { return std::abs (x) < 0.9f ? x : std::copysign (0.9f + 0.1f * std::tanh ((std::abs (x) - 0.9f) * 10.0f), x); };
+        auto soft = [] (float x) { return std::abs (x) < 0.9f ? x : std::copysign (0.9f + 0.1f * fastTanh ((std::abs (x) - 0.9f) * 10.0f), x); };
         l[i] = soft (a); r[i] = soft (b);
     }
 }

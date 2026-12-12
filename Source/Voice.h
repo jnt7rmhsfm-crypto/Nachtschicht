@@ -66,7 +66,9 @@ private:
     SVF formL[3], formR[3];
     int controlCounter = 0;
     float g = 0.5f, k = 1.0f;
-    float fg[3] {}, fk = 0.2f;
-    float formantGain[3] { 1, 1, 1 };
+    float fg[3] {};
+    float uniSpread[maxUnison] {}, uniRatio[maxUnison] {}, dt1c[maxUnison] {}, dt2c[maxUnison] {};
+    float osc2Ratio = 1.0f, subDt = 0.0f;
+    int pitchCounter = 0;
 };
 } // namespace ns
