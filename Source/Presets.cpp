@@ -278,7 +278,7 @@ const std::vector<Preset>& presetLibrary()
         {
             Preset p;
             p.name = c.name; p.category = "Tech House: " + juce::String::fromUTF8 (c.cat); p.role = c.role; p.style = c.style;
-            p.families = (c.role == Role::Chords || c.role == Role::Pad || c.role == Role::FX) ? juce::String (c.fam) : juce::String ("e"); p.info = juce::String::fromUTF8 (c.info); p.curated = true;
+            p.families = (c.role == Role::Chords || c.role == Role::Pad || c.role == Role::FX) ? juce::String (c.fam) : juce::String ("t"); p.info = juce::String::fromUTF8 (c.info); p.curated = true;
             if (c.base != nullptr) p.values = archetypeValues (c.base);
             if (c.role == Role::Bass) for (auto id : { "delayMix", "reverbMix", "chorus" }) p.values[id] = 0.0f;
             {   // analog filter models (Surge XT): warm ladder for subby basses, OB-style 4-pole for hooks, chords and pads
@@ -292,6 +292,37 @@ const std::vector<Preset>& presetLibrary()
                 if (it != analog.end()) p.values["filterType"] = it->second;
             }
             for (auto& [k, v] : c.v) p.values[k] = v;
+            {   // Splice analysis (20 tech house loops): clean mono sub or biting mid bass; hooks have no
+                // low end, a band-pass / vowel tone instead of a dark low-pass, short notes and real width
+                using KV = std::vector<std::pair<const char*, float>>;
+                static const KV sub { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",0},{"oscMix",0.25f},{"subLevel",0},{"filterType",4},{"cutoff",420},{"reso",0},{"envAmt",0.1f},
+                                      {"drive",0},{"sat",0.18f},{"aA",0.004f},{"aD",0.3f},{"aS",0.9f},{"aR",0.04f},{"width",0},{"chorus",0},{"unison",1} };
+                static const KV mid { {"filterType",4},{"cutoff",1500},{"reso",0.25f},{"envAmt",0.3f},{"fD",0.15f},{"drive",0.6f},{"sat",0.35f},{"subLevel",0.35f},
+                                      {"aA",0.003f},{"aS",0.85f},{"aR",0.04f},{"width",0.25f} };
+                static const KV wah { {"filterType",2},{"cutoff",650},{"reso",0.5f},{"envAmt",0.45f},{"fA",0.01f},{"fD",0.18f},{"fS",0.2f},{"keyTrack",0.5f},
+                                      {"lfoTarget",0},{"lfoShape",0},{"lfoRate",6},{"lfoDepth",0.18f},{"drive",0.1f},{"aA",0.002f},{"aD",0.14f},{"aS",0},{"aR",0.05f},
+                                      {"unison",2},{"uniDetune",0.12f},{"uniWidth",0.5f},{"width",1.0f},{"subLevel",0} };
+                static const KV jack { {"filterType",2},{"cutoff",900},{"reso",0.3f},{"envAmt",0.35f},{"fD",0.12f},{"fS",0.1f},{"drive",0.35f},{"sat",0.3f},
+                                       {"aA",0.002f},{"aD",0.12f},{"aS",0},{"aR",0.04f},{"unison",2},{"uniDetune",0.15f},{"uniWidth",0.5f},{"width",1.0f},{"subLevel",0} };
+                static const KV dub { {"filterType",2},{"cutoff",800},{"reso",0.25f},{"envAmt",0.3f},{"fD",0.15f},{"fS",0.1f},{"aA",0.002f},{"aD",0.18f},{"aS",0},{"aR",0.08f},
+                                      {"delayMix",0.3f},{"delayFb",0.45f},{"delayTime",5},{"reverbMix",0.3f},{"width",1.4f},{"subLevel",0} };
+                static const KV sine { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.2f},{"filterType",1},{"cutoff",6000},{"reso",0},{"envAmt",0},
+                                       {"aA",0.003f},{"aD",0.25f},{"aS",0},{"aR",0.1f},{"delayMix",0.25f},{"delayMode",1},{"reverbMix",0.2f},{"width",1.2f},{"subLevel",0} };
+                static const KV lead { {"filterType",2},{"cutoff",850},{"reso",0.35f},{"lfoTarget",0},{"lfoShape",0},{"lfoRate",9},{"lfoDepth",0.3f},{"drive",0.1f},
+                                       {"width",1.3f},{"subLevel",0} };
+                static const KV wide { {"width",1.3f},{"subLevel",0} };
+                static const std::map<juce::String, const KV*> look {
+                    { "Careless Sub", &sub }, { "Worldwide Sub", &sub }, { "Faith Sub", &sub }, { "Free Mind Crawl", &sub },
+                    { "Careless Roller", &mid }, { "Good Girl Rubber", &mid }, { "Worldwide Growl", &mid }, { "Phrygian Grit", &mid }, { "Help Roller", &mid },
+                    { "Careless Pluck", &wah }, { "Rubber Roll", &wah }, { "Worldwide Roll", &wah }, { "Help Pluck", &wah },
+                    { "Free Mind Hook", &jack }, { "Leading Tone Pluck", &jack },
+                    { "Deep Dub Stab", &dub }, { "Minor Seven Stab", &dub }, { "Help Stab", &dub }, { "Dont You Organ", &dub }, { "Night Organ Hook", &dub }, { "Night Piano Stab", &dub },
+                    { "Faith Doublet", &sine }, { "Muted Mallet", &sine },
+                    { "Free Mind Lead", &lead }, { "Dark Saw Lead", &lead },
+                    { "Vox Chop Hook", &wide }, { "Vox Hook", &wide }, { "Night Whistle", &wide } };
+                auto it = look.find (p.name);
+                if (it != look.end()) for (auto& [k, v] : *it->second) p.values[k] = v;
+            }
             if (c.role == Role::Bass)
             {   // soft edges for dense 16th basslines: no filter tick on every retrigger
                 if (! p.values.count ("fA")) p.values["fA"] = 0.006f;
