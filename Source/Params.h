@@ -11,6 +11,7 @@ inline const juce::StringArray lfoShapeNames { "Sinus", "Dreieck", "Saege", "Rec
 inline const juce::StringArray lfoTargetNames { "Cutoff", "Pitch", "Lautstaerke", "Pan", "Vokal", "Shape", "Resonanz" };
 inline const juce::StringArray modSrcNames { "LFO 1", "LFO 2", "Filter-Env", "Velocity", "Mod-Wheel" };
 inline const juce::StringArray triggerNames { "Transport", "Note (Mute)" };
+inline const juce::StringArray chordNames { "i (nur Grundton)", "i - VI - VII", "i - iv", "i - VI - III - VII", "i - v - VI - iv", "i - VII - VI - VII" };
 inline const juce::StringArray formNames   { "Auto", "2 Takte", "4 Takte", "8 Takte" };
 inline const juce::StringArray harmonyNames { "Aus", "Terz", "Quinte", "Oktave", "Terz + Oktave" };
 inline const juce::StringArray chorusModeNames { "Modern", "Vintage" };
@@ -64,7 +65,7 @@ struct GenParams
     bool  on = true;
     int   key = 9, scale = 0, groove = 1, role = 0, octave = 0;
     float density = 0.5f, swing = 0.1f;
-    int   form = 0, harmony = 0, trigger = 1;
+    int   form = 0, harmony = 0, trigger = 1, chords = 1;
     float arc = 0.0f, candy = 0.0f;
 };
 

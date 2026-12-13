@@ -1,4 +1,5 @@
 #include "Generator.h"
+#include "Riffs.h"
 #include <map>
 #include <set>
 
@@ -48,24 +49,6 @@ std::string varyBar (Random& r, std::string bar)
 }
 
 // ---------------------------------------------------------------- progressions
-std::array<int, 4> chooseProgression (Random& r, Role role, int form)
-{
-    struct P { std::array<int, 4> p; int w; };
-    static const std::vector<P> calm {
-        { { 0, 0, 0, 0 }, 4 }, { { 0, 0, 5, 5 }, 2 }, { { 0, 0, 3, 3 }, 2 },
-        { { 0, 0, 6, 6 }, 1 }, { { 0, 3, 0, 3 }, 1 }, { { 0, 5, 0, 6 }, 1 } };
-    static const std::vector<P> moving {   // 8-bar forms: four chords, still dark
-        { { 0, 5, 3, 6 }, 2 }, { { 0, 3, 5, 4 }, 2 }, { { 0, 6, 5, 6 }, 2 }, { { 0, 5, 2, 6 }, 1 },
-        { { 0, 3, 6, 4 }, 1 }, { { 0, 0, 5, 6 }, 2 }, { { 0, 0, 3, 4 }, 2 } };
-    const auto& list = form == 3 ? moving : calm;
-    int total = 0; for (auto& p : list) total += p.w;
-    if (role == Role::Bass && form != 3 && chance (r, 0.3f)) return { 0, 0, 0, 0 };
-    if (role == Role::Perc) return { 0, 0, 0, 0 };
-    int x = r.nextInt (total);
-    for (auto& p : list) { if (x < p.w) return p.p; x -= p.w; }
-    return { 0, 0, 0, 0 };
-}
-
 // ---------------------------------------------------------------- bass
 // R root, O octave, F fifth, T third, S seventh below; lowercase = slide into next note
 struct BassTpl { std::string bar; char tag; };
@@ -290,6 +273,102 @@ int slotFor (int form, int bar)
 }
 } // namespace
 
+
+// =============================================================================
+bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hits, float density, bool shortSound, bool longSound)
+{
+    char kind = 0;
+    switch (o.role)
+    {
+        case Role::Bass:   if (o.style == StyleDonk) return false; kind = 'B'; break;
+        case Role::Pluck:  if (o.style == StyleWhistle || o.style == StyleTalk) return false; kind = 'P'; break;
+        case Role::Lead:   if (o.style == StyleWhistle || o.style == StyleTalk) return false; kind = 'L'; break;
+        case Role::Stabs:  if (o.style != StyleDefault && o.style != StyleOrgan) return false; kind = 'S'; break;
+        case Role::Chords: if (o.style != StyleDefault && o.style != StyleRhodes && o.style != StyleJuno) return false; kind = 'C'; break;
+        default: return false;
+    }
+    const auto& lib = riffLibrary();
+    const int n = (int) scaleIntervals (o.scale).size();
+
+    // candidates that fit the sound: the feel of the riff must match what the sound does
+    struct Cand { int index; int notes; float weight; };
+    std::vector<Cand> cands;
+    for (int i = 0; i < (int) lib.size(); ++i)
+    {
+        const auto& rf = lib[(size_t) i];
+        const bool sameKind = rf.kind == kind;
+        const bool borrow = (kind == 'P' && rf.kind == 'L' && longSound) || (kind == 'L' && rf.kind == 'P' && ! longSound);
+        if (! sameKind && ! borrow) continue;
+        float w = sameKind ? 1.0f : 0.5f;
+        if (kind == 'B')
+        {
+            if (o.acid) w *= rf.feel == 'a' ? 4.0f : (rf.feel == 's' ? 1.0f : 0.3f);
+            else if (longSound && o.glide) w *= rf.feel == 'l' ? 4.0f : (rf.feel == 'n' ? 0.8f : 0.2f);
+            else if (shortSound) w *= rf.feel == 'l' ? 0.2f : 1.5f;
+        }
+        else
+        {
+            if (longSound)  w *= rf.feel == 'l' ? 3.0f : (rf.feel == 's' ? 0.25f : 1.0f);
+            if (shortSound) w *= rf.feel == 's' ? 3.0f : (rf.feel == 'l' ? 0.25f : 1.0f);
+        }
+        int cnt = 0;
+        for (auto* b : rf.bars) for (int k = 0; k < 16; ++k) if (b[k] != '.' && b[k] != '-') ++cnt;
+        if (std::find (recentRiffs.begin(), recentRiffs.end(), i) != recentRiffs.end()) w *= 0.05f;   // no repeats
+        cands.push_back ({ i, cnt, w });
+    }
+    if (cands.empty()) return false;
+
+    // Dichte: prefer sparse or busy riffs
+    std::sort (cands.begin(), cands.end(), [] (const Cand& a, const Cand& b) { return a.notes < b.notes; });
+    for (size_t k = 0; k < cands.size(); ++k)
+    {
+        const float pos = cands.size() > 1 ? (float) k / (float) (cands.size() - 1) : 0.5f;
+        cands[k].weight *= 0.35f + 1.3f * (1.0f - std::abs (pos - density));
+    }
+    float total = 0; for (auto& c : cands) total += c.weight;
+    float x = r.nextFloat() * total;
+    const Cand* pick = &cands.back();
+    for (auto& c : cands) { if (x < c.weight) { pick = &c; break; } x -= c.weight; }
+
+    recentRiffs.push_back (pick->index);
+    if (recentRiffs.size() > 6) recentRiffs.erase (recentRiffs.begin());
+
+    const auto& rf = lib[(size_t) pick->index];
+    const bool ninth = chance (r, 0.5f);
+    static const int order[8] { 0, 1, 2, 3, 0, 1, 2, 4 };
+    for (int b = 0; b < 8; ++b)
+    {
+        const char* bar = rf.bars[order[b]];
+        int c = progression[(size_t) b]; if (c >= 4) c -= n;
+        const int root = c;                                         // closest chord root: the line stays in its register
+        for (int i = 0; i < 16; ++i)
+        {
+            const char ch = bar[i];
+            if (ch == '.') continue;
+            if (ch == '-') { if (! hits.empty() && hits.back().step + hits.back().length == b * 16 + i) hits.back().length++; continue; }
+            Hit h;
+            h.step = b * 16 + i;
+            h.length = 1;
+            if (ch == 'x')
+            {
+                if (o.style != StyleDefault) h.degrees = styleVoicing (o.style, root, ninth, kind == 'S');
+                else h.degrees = chordStack (root, ninth, kind == 'S');
+            }
+            else h.degrees = { root + riffDegree (ch) };
+            hits.push_back (h);
+        }
+    }
+    if (kind == 'B')
+        for (auto& h : hits) h.accent = (h.step % 4 == 2) && chance (r, 0.3f);
+    if (o.acid && kind == 'B')
+        for (size_t i = 0; i + 1 < hits.size(); ++i)
+            if (hits[i + 1].step - hits[i].step == 1 && chance (r, 0.4f)) hits[i].slide = true;
+    if (kind == 'L' && o.glide)
+        for (size_t i = 0; i + 1 < hits.size(); ++i)
+            if (hits[i + 1].step == hits[i].step + hits[i].length && chance (r, 0.35f)) hits[i].slide = true;
+    return true;
+}
+
 // =============================================================================
 std::vector<Hit> Generator::build (const Options& o, Random& r)
 {
@@ -308,8 +387,11 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
     static const int shifts[] { 0, 0, 0, 0, 2, 2, 3, 4, 6, 8, 10 };
     const int shift = (o.role == Role::Pluck || o.role == Role::Stabs || o.role == Role::Perc || o.role == Role::Lead) ? shifts[r.nextInt (11)] : 0;
     auto shifted = [shift] (std::string s) { if (shift == 0 || s.size() != 16) return s; std::rotate (s.begin(), s.begin() + (16 - shift), s.end()); if (s[0] == '-') s[0] = 'x'; return s; };
-    progression = chooseProgression (r, o.role, form);
-    auto rootAt = [&] (int bar) { int c = progression[(size_t) juce::jlimit (0, 3, bar / 2)]; return c >= 4 ? c - n : c; };
+    // one shared progression per bar, so every Nachtschicht track in the song agrees
+    static const int progs[6][8] { { 0, 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 5, 6, 0, 0, 5, 6 }, { 0, 0, 3, 3, 0, 0, 3, 3 },
+                                   { 0, 0, 5, 5, 2, 2, 6, 6 }, { 0, 0, 4, 4, 5, 5, 3, 3 }, { 0, 0, 6, 6, 5, 5, 6, 6 } };
+    for (int b = 0; b < 8; ++b) progression[(size_t) b] = o.role == Role::Perc ? 0 : progs[juce::jlimit (0, 5, o.chords)][b];
+    auto rootAt = [&] (int bar) { int c = progression[(size_t) juce::jlimit (0, 7, bar)]; return c >= 4 ? c - n : c; };
 
     std::vector<Hit> hits;
 
@@ -327,6 +409,9 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         return slots;
     };
 
+    const bool usedRiff = buildFromRiff (o, r, hits, density, shortSound, longSound);
+
+    if (! usedRiff)
     switch (o.role)
     {
         case Role::Bass:
@@ -510,7 +595,7 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
 
     // ---- tension: the first half breathes, the second half is fuller -------------
     const bool thinnable = o.role == Role::Pluck || o.role == Role::Lead || o.role == Role::Stabs || o.role == Role::Arp || o.role == Role::Perc;
-    if (thinnable && o.arc > 0.2f)
+    if (thinnable && o.arc > 0.2f && ! usedRiff)
     {
         std::vector<Hit> kept;
         std::map<int, int> perBar;
@@ -527,7 +612,7 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
 
     // ---- gap fillers: quiet ghost notes, grace notes and little echoes --------------
     // (flagged as ghosts; the Ear Candy knob decides how many of them are heard)
-    if (o.role != Role::Pad && o.role != Role::FX && o.role != Role::Chords && hits.size() > 1)
+    if (! usedRiff && o.role != Role::Pad && o.role != Role::FX && o.role != Role::Chords && hits.size() > 1)
     {
         std::vector<Hit> extra;
         std::set<int> used;

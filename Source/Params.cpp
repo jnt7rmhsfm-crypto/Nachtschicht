@@ -133,6 +133,7 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("density", "Dichte", { 0.0f, 1.0f }, 0.45f);
     f ("swing", "Swing", { 0.0f, 0.6f }, 0.12f, "%");
     c ("form", "Form", formNames, 0);
+    c ("chords", "Akkordfolge", chordNames, 1);
     c ("trigger", "Start", triggerNames, 1);
     c ("harmony", "Zweite Stimme", harmonyNames, 0);
     f ("arc", "Spannung", { 0.0f, 1.0f }, 0.3f);
@@ -202,7 +203,7 @@ GenParams readGen (AudioProcessorValueTreeState& s)
     g.key = (int) v (s, "key"); g.scale = (int) v (s, "scale"); g.groove = (int) v (s, "groove");
     g.role = (int) v (s, "role"); g.octave = (int) v (s, "octave");
     g.density = v (s, "density"); g.swing = v (s, "swing");
-    g.form = (int) v (s, "form"); g.harmony = (int) v (s, "harmony"); g.trigger = (int) v (s, "trigger");
+    g.form = (int) v (s, "form"); g.harmony = (int) v (s, "harmony"); g.trigger = (int) v (s, "trigger"); g.chords = (int) v (s, "chords");
     g.arc = v (s, "arc"); g.candy = v (s, "candy");
     return g;
 }

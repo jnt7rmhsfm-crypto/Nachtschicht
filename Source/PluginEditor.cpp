@@ -277,7 +277,7 @@ MainView::MainView (NachtschichtProcessor& p)
       genOn (p.apvts, "genOn", "AUTO"), lockSound (p.apvts, "lockSound", "Sound"), lockKey (p.apvts, "lockKey", "Tonart"),
       lockRhythm (p.apvts, "lockRhythm", "Rhythmus"), lockNotes (p.apvts, "lockNotes", String::fromUTF8 ("Töne")),
       key (p.apvts, "key", "TONART"), scale (p.apvts, "scale", "SKALA"), groove (p.apvts, "groove", "GROOVE"), role (p.apvts, "role", "ROLLE"),
-      form (p.apvts, "form", "FORM"), harmony (p.apvts, "harmony", "ZWEITE STIMME"), trigger (p.apvts, "trigger", "START"),
+      form (p.apvts, "chords", "AKKORDE"), harmony (p.apvts, "harmony", "ZWEITE STIMME"), trigger (p.apvts, "trigger", "START"),
       density (p.apvts, "density", "Dichte"), swing (p.apvts, "swing", "Swing"), octave (p.apvts, "octave", "Oktave"),
       arc (p.apvts, "arc", "Spannung"), candy (p.apvts, "candy", "Ear Candy"),
       patternView (p),
@@ -525,9 +525,9 @@ void MainView::resized()
     for (auto* k : { &density, &swing, &octave, &arc, &candy }) { k->setBounds (x, 250, 80, 78); x += 82; }
 
     patternView.setBounds (440, 88, 728, 172);
-    form.setBounds (440, 268, 104, 46);
-    harmony.setBounds (548, 268, 120, 46);
-    trigger.setBounds (672, 268, 116, 46);
+    form.setBounds (440, 268, 128, 46);
+    harmony.setBounds (572, 268, 108, 46);
+    trigger.setBounds (684, 268, 106, 46);
     midiTile.setBounds (796, 270, 182, 44);
     wavTile.setBounds (986, 270, 182, 44);
 

@@ -155,6 +155,7 @@ Generator::Options NachtschichtProcessor::genOptions() const
     o.lockRhythm = apvts.getRawParameterValue ("lockRhythm")->load() > 0.5f;
     o.lockNotes = apvts.getRawParameterValue ("lockNotes")->load() > 0.5f;
     o.form = (int) apvts.getRawParameterValue ("form")->load();
+    o.chords = (int) apvts.getRawParameterValue ("chords")->load();
     o.arc = apvts.getRawParameterValue ("arc")->load();
     auto raw = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
     const float aS = raw ("aS"), aD = raw ("aD"), aR = raw ("aR"), aA = raw ("aA");
