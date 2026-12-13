@@ -113,6 +113,7 @@ public:
     void prepare (double sampleRate, int maxBlock);
     void reset();
 
+    /** Any block size is fine: blocks larger than prepared are split into safe chunks. */
     void process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport&,
                   const SoundParams&, const GenParams&, const Pattern* pattern, Role role);
 
@@ -146,7 +147,11 @@ private:
     float shValue[2] {}; int lastShCycle[2] { -1, -1 };
 
     // fx
+    void processChunk (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport&,
+                       const SoundParams&, const GenParams&, const Pattern* pattern, Role role);
     juce::AudioBuffer<float> scratch, delayBuf;
+    int maxChunk = 512;
+    juce::MidiBuffer chunkMidi;
     int delayWrite = 0;
     SVF delayLpL, delayLpR, delayHpL, delayHpR;
     juce::dsp::Chorus<float> chorus;

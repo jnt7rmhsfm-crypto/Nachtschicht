@@ -6,9 +6,11 @@ void Engine::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
     for (auto& v : voices) v.prepare (sampleRate);
-    scratch.setSize (2, juce::jmax (maxBlock, 16));
+    maxChunk = juce::jlimit (16, 4096, maxBlock);
+    scratch.setSize (2, maxChunk);
+    chunkMidi.ensureSize (4096);
     delayBuf.setSize (2, (int) (sampleRate * 8.0) + 16);
-    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) juce::jmax (maxBlock, 16), 2 };
+    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxChunk, 2 };
     chorus.prepare (spec);
     chorus.setRate (0.5f); chorus.setDepth (0.35f); chorus.setCentreDelay (9.0f); chorus.setFeedback (0.0f);
     vintage.prepare (sampleRate);
@@ -33,6 +35,7 @@ void Engine::reset()
     pendingOffs.clear();
     triggerKeys.clear();
     delayBuf.clear();
+    delayWrite = 0;
     chorus.reset();
     vintage.reset();
     hall.reset();
@@ -125,6 +128,49 @@ static int transposeFor (int noteNumber, int key)
 
 void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport& tr,
                       const SoundParams& p, const GenParams& g, const Pattern* pattern, Role role)
+{
+    const int total = out.getNumSamples();
+    if (out.getNumChannels() < 2 || total <= 0) { out.clear(); return; }
+
+    if (total <= maxChunk)
+        processChunk (out, midi, tr, p, g, pattern, role);
+    else
+    {
+        // the host sent a bigger block than announced: render it in pieces, never past our buffers
+        const double ppqPerSample = juce::jlimit (20.0, 999.0, tr.bpm) / 60.0 / sr;
+        for (int start = 0; start < total; start += maxChunk)
+        {
+            const int n = juce::jmin (maxChunk, total - start);
+            chunkMidi.clear();
+            for (const auto meta : midi)
+                if (meta.samplePosition >= start && meta.samplePosition < start + n)
+                    chunkMidi.addEvent (meta.data, meta.numBytes, meta.samplePosition - start);
+            juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, start, n);
+            Transport t = tr; t.ppq = tr.ppq + ppqPerSample * start;
+            processChunk (view, chunkMidi, t, p, g, pattern, role);
+        }
+    }
+
+    // safety net: if anything ever blows up (NaN or runaway feedback), silence it and start the effects fresh
+    bool broken = false;
+    for (int c = 0; c < 2 && ! broken; ++c)
+    {
+        const float* d = out.getReadPointer (c);
+        for (int i = 0; i < total; ++i)
+            if (! std::isfinite (d[i]) || std::abs (d[i]) > 8.0f) { broken = true; break; }
+    }
+    if (broken)
+    {
+        out.clear();
+        for (auto& v : voices) v.kill();      // held keys stay, so Note mode keeps running
+        delayBuf.clear(); chorus.reset(); vintage.reset(); hall.reset();
+        delayLpL.reset(); delayLpR.reset(); delayHpL.reset(); delayHpR.reset();
+        cleanL = cleanR = 0; crushHoldL = crushHoldR = 0; throwEnv = 0.0f;
+    }
+}
+
+void Engine::processChunk (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport& tr,
+                           const SoundParams& p, const GenParams& g, const Pattern* pattern, Role role)
 {
     const int numSamples = out.getNumSamples();
     out.clear();
@@ -447,7 +493,9 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
                 d += (float) sr * (0.0012f * std::sin (juce::MathConstants<float>::twoPi * 0.45f * tapePhase)
                                  + 0.0002f * std::sin (juce::MathConstants<float>::twoPi * 6.1f * tapePhase));
             }
+            if (delayWrite < 0 || delayWrite >= dlen) delayWrite = 0;
             float rp = (float) delayWrite - d; if (rp < 0) rp += (float) dlen;
+            if (rp >= (float) (dlen - 1)) rp = 0.0f;
             const int i0 = (int) rp; const float f = rp - (float) i0; const int i1 = (i0 + 1) % dlen;
             const float yl = dl[i0] + f * (dl[i1] - dl[i0]);
             const float yr = dr[i0] + f * (dr[i1] - dr[i0]);
