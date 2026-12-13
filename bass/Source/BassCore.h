@@ -1,0 +1,456 @@
+#pragma once
+// NACHTBASS sound engine. Pure C++ (no JUCE), so the plugin and the offline
+// test renderer share exactly the same code.
+//
+// Two layers:
+//   Sub   - clean mono sine. The filter never touches it.
+//   Biss  - the "catch": saw/square, drive, ladder low-pass (Surge XT model) with its
+//           own decay envelope, high-passed so it never fights the sub.
+// The Cutoff parameter is only ever read here, never written: FL automation owns it.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+#include "AnalogFilter.h"
+#include "BassLines.h"
+
+namespace nb
+{
+constexpr float twoPi = 6.28318530718f;
+
+struct Params
+{
+    // the five big knobs
+    float sub = 0.8f, biss = 0.6f, cutoff = 0.5f, drive = 0.3f, pump = 0.5f;
+    // expert
+    float reso = 0.3f, fBase = 350.0f, fEnv = 0.5f, fDecay = 0.25f, velFilter = 0.5f, keyTrack = 0.3f;
+    float aDecay = 0.6f, aSustain = 0.8f, aRelease = 0.03f;
+    float glide = 0.06f, wave = 0.0f, detune = 0.15f, punch = 0.2f, drift = 0.3f, subWarm = 0.2f;
+    int catchOct = 0, subOct = 0;
+    float pumpLen = 0.45f;     // beats until the pump is fully back up
+    float swing = 0.0f;
+    float volumeDb = 0.0f;
+    float trimDb = 0.0f;       // per preset loudness match (not a host parameter)
+};
+
+// ---------------------------------------------------------------------------
+/** 2x -> 1x decimator: windowed-sinc half-band FIR. */
+class HalfBand
+{
+public:
+    static constexpr int taps = 47;
+    HalfBand()
+    {
+        const int c = taps / 2;
+        for (int i = 0; i < taps; ++i)
+        {
+            const int n = i - c;
+            const double sinc = n == 0 ? 0.5 : std::sin (M_PI * n * 0.5) / (M_PI * n);
+            const double w = 0.42 - 0.5 * std::cos (2.0 * M_PI * i / (taps - 1)) + 0.08 * std::cos (4.0 * M_PI * i / (taps - 1));
+            h[(size_t) i] = (float) (sinc * w);
+        }
+        float s = 0; for (auto v : h) s += v;
+        for (auto& v : h) v /= s;
+        reset();
+    }
+    void reset() { buf.fill (0.0f); pos = 0; }
+    inline float process (float a, float b)
+    {
+        push (a); push (b);
+        float acc = 0;
+        for (int i = 0; i < taps; ++i) acc += h[(size_t) i] * buf[(size_t) ((pos + i) % taps)];
+        return acc;
+    }
+private:
+    inline void push (float x) { buf[(size_t) pos] = x; pos = (pos + 1) % taps; }
+    std::array<float, taps> h {}, buf {};
+    int pos = 0;
+};
+
+/** Simple TPT state-variable filter (used for the high-pass on the catch layer and the sub tidy-up). */
+struct SVF
+{
+    float g = 0, k = 1.41421f, a1 = 0, a2 = 0, a3 = 0, ic1 = 0, ic2 = 0;
+    void set (float fc, float sr, float q = 0.7071f)
+    {
+        g = std::tan (3.14159265f * std::min (fc, sr * 0.45f) / sr); k = 1.0f / q;
+        a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2;
+    }
+    void reset() { ic1 = ic2 = 0; }
+    inline void tick (float v0, float& lp, float& hp)
+    {
+        const float v3 = v0 - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+        lp = v2; hp = v0 - k * v1 - v2;
+    }
+};
+
+inline float polyBlep (float t, float dt)
+{
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+
+inline float fastTanh (float x)
+{
+    x = std::clamp (x, -3.0f, 3.0f);
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
+// ---------------------------------------------------------------------------
+/** One monophonic bass voice: last note wins, legato notes glide, envelopes restart from
+    their current level (no jumps), oscillator phases reset only from silence. */
+class Voice
+{
+public:
+    void prepare (float sampleRate)
+    {
+        sr = sampleRate;
+        filt.prepare (sr * 2.0f, 8);
+        hp.reset(); subLp.reset(); dec.reset();
+        amp = fenv = 0; stage = Idle;
+    }
+
+    void noteOn (int id, float pitch, float vel, bool legato, const Params& p)
+    {
+        currentId = id;
+        target = pitch;
+        velocity = vel;
+        const bool sounding = stage != Idle && amp > 1.0e-4f;
+        if (legato && sounding && stage != Release)
+        {
+            glideActive = true;           // slide: pitch moves, envelopes keep going
+            return;
+        }
+        glideActive = false;
+        current = pitch;
+        if (! sounding)
+        {
+            subPhase = 0.0f;              // start the sine at its zero crossing: no click
+            ph1 = 0.0f; ph2 = 0.37f;
+            dec.reset();
+        }
+        stage = Attack;                   // envelopes restart from where they are
+        fenvTarget = 1.0f;
+        punchEnv = 1.0f;
+        noteCutoffJitter = (rand01() - 0.5f) * p.drift * 0.35f;
+    }
+
+    void noteOff (int id)
+    {
+        if (id == currentId && stage != Idle) stage = Release;
+    }
+
+    void kill() { if (stage != Idle) stage = Release; }
+
+    bool isActive() const { return stage != Idle; }
+
+    /** Renders one sample. Returns mono. pump is the sidechain gain. */
+    inline float render (const Params& p, float cutoffNorm)
+    {
+        if (stage == Idle) return 0.0f;
+
+        // --- envelopes (per sample, all exponential with short minimums: no clicks) ---
+        const float atk = attackCoef;
+        switch (stage)
+        {
+            case Attack:  amp += (1.25f - amp) * atk; if (amp >= 1.0f) { amp = 1.0f; stage = Decay; } break;
+            case Decay:   amp += (p.aSustain - amp) * coef (p.aDecay * 0.3f); break;
+            case Release: amp += (0.0f - amp) * coef (std::max (p.aRelease, 0.006f) * 0.3f);
+                          if (amp < 1.0e-5f) { amp = 0; stage = Idle; return 0.0f; } break;
+            default: break;
+        }
+        // filter env: 1.5 ms rise, then decays
+        if (fenvTarget > 0.5f) { fenv += (1.05f - fenv) * coef (0.0015f); if (fenv >= 1.0f) { fenv = 1.0f; fenvTarget = 0.0f; } }
+        else fenv += (0.0f - fenv) * coef (p.fDecay * 0.3f);
+        punchEnv *= punchCoef;
+
+        // --- pitch ---
+        if (glideActive) { current += (target - current) * coef (std::max (p.glide, 0.005f) * 0.3f); if (std::abs (target - current) < 0.001f) { current = target; glideActive = false; } }
+        else current = target;
+        driftState += ((rand01() - 0.5f) * 2.0f - driftState) * 0.00005f;
+
+        // --- sub: pure sine, filter never touches it ---
+        const float subPitch = current + 12.0f * (float) p.subOct + p.punch * 12.0f * punchEnv;
+        const float subHz = mtof (subPitch);
+        subPhase += subHz / sr; if (subPhase >= 1.0f) subPhase -= 1.0f;
+        float s = std::sin (twoPi * subPhase);
+        if (p.subWarm > 0.001f) { const float d = 1.0f + p.subWarm * 2.5f; s = fastTanh (s * d) / fastTanh (d); }
+        float sLp, sHp; subLp.tick (s, sLp, sHp);           // keep only the warm low part
+        const float subOut = sLp * p.sub * (0.92f + 0.08f * velocity);
+
+        // --- catch layer at 2x ---
+        if (++ctrl >= 8) { ctrl = 0; updateFilter (p, cutoffNorm); }
+        const float cPitch = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f;
+        const float dt1 = mtof (cPitch) / (sr * 2.0f);
+        const float dt2 = mtof (cPitch + p.detune * 0.18f + driftState * p.drift * 0.05f) / (sr * 2.0f);
+        float o[2];
+        for (int k = 0; k < 2; ++k)
+        {
+            float a = osc (ph1, dt1, p.wave), b = osc (ph2, dt2, p.wave);
+            float x = a + b * p.detune * 0.9f;
+            x *= 0.6f;
+            const float drv = 1.0f + p.drive * 5.0f;
+            x = fastTanh (x * drv) * (1.0f / std::sqrt (drv)) * 1.4f;
+            float r = 0.0f;
+            filt.process (x, r);
+            o[k] = x;
+        }
+        float c = dec.process (o[0], o[1]);
+        float cLp, cHp; hp.tick (c, cLp, cHp);
+        c = fastTanh (cHp * (1.0f + p.drive * 1.5f)) * 0.85f;   // post saturation, gives it bite
+        const float catchOut = c * p.biss * 3.4f * (0.7f + 0.3f * velocity);
+
+        return (subOut + catchOut) * amp * 0.42f;   // headroom: nothing clips at default settings
+    }
+
+    void setRateDependent()
+    {
+        hp.set (110.0f, sr, 0.6f);
+        subLp.set (260.0f, sr, 0.7071f);
+        punchCoef = std::exp (-1.0f / (0.018f * sr));
+        attackCoef = coef (0.0025f);
+    }
+
+    float currentPitch() const { return current; }
+
+private:
+    enum Stage { Idle, Attack, Decay, Release };
+
+    inline float coef (float seconds) const { return 1.0f - std::exp (-1.0f / (std::max (seconds, 0.0005f) * sr)); }
+    static inline float mtof (float m) { return 440.0f * std::exp2 ((m - 69.0f) / 12.0f); }
+    inline float rand01() { seed = seed * 1664525u + 1013904223u; return (float) (seed >> 8) / 16777216.0f; }
+
+    static inline float osc (float& ph, float dt, float wave)
+    {
+        ph += dt; if (ph >= 1.0f) ph -= 1.0f;
+        const float saw = 2.0f * ph - 1.0f - polyBlep (ph, dt);
+        if (wave < 0.001f) return saw;
+        float ph2 = ph + 0.5f; if (ph2 >= 1.0f) ph2 -= 1.0f;
+        const float saw2 = 2.0f * ph2 - 1.0f - polyBlep (ph2, dt);
+        const float sq = saw - saw2;
+        return saw * (1.0f - wave) + sq * wave * 0.8f;
+    }
+
+    void updateFilter (const Params& p, float cutoffNorm)
+    {
+        float oct = (cutoffNorm - 0.5f) * 8.0f;                              // Cutoff: +-4 octaves around the preset's base
+        oct += p.fEnv * 5.0f * fenv * (0.55f + 0.45f * velocity);          // decay envelope
+        oct += p.velFilter * 2.0f * (velocity - 0.75f);                    // accents open the filter
+        oct += p.keyTrack * (current - 36.0f) / 12.0f;
+        oct += noteCutoffJitter;
+        const float hz = std::clamp (p.fBase * 1.7f * std::exp2 (oct), 25.0f, 18000.0f);
+        filt.setParams (4, hz, p.reso * 0.92f);
+    }
+
+    float sr = 44100.0f;
+    ns::AnalogFilter filt;
+    HalfBand dec;
+    SVF hp, subLp;
+    Stage stage = Idle;
+    float amp = 0, fenv = 0, fenvTarget = 0, punchEnv = 0, punchCoef = 0.99f, attackCoef = 0.01f;
+    float current = 36, target = 36, velocity = 0.8f;
+    bool glideActive = false;
+    float subPhase = 0, ph1 = 0, ph2 = 0.37f, driftState = 0, noteCutoffJitter = 0;
+    int ctrl = 0, currentId = -1;
+    uint32_t seed = 12345u;
+};
+
+// ---------------------------------------------------------------------------
+struct MidiEvent { int offset; bool on; int note; float velocity; };
+
+struct Transport
+{
+    bool running = false;      // the host is playing
+    double ppq = 0.0;          // clock at the first sample of the block: host-synced while it plays, free-running otherwise
+    double bpm = 125.0;
+};
+
+enum class Mode { Pattern = 0, Midi = 1 };
+enum class Start { Note = 0, Transport = 1 };
+
+class Engine
+{
+public:
+    void prepare (double sampleRate)
+    {
+        sr = (float) sampleRate;
+        voice.prepare (sr);
+        voice.setRateDependent();
+        pumpGain = 1.0f; dcX = dcY = 0;
+        heldMidi.clear(); triggers.clear();
+        pending.clear();
+        cutoffSmooth = -1.0f;
+    }
+
+    /** The pattern must outlive the engine (all lines are built once at start-up). */
+    void setPattern (const Pattern* p) { pattern = p; }
+
+    /** key = pitch class of the root (0 = C). */
+    void process (float* outL, float* outR, int numSamples, const Params& p, const Transport& tr,
+                  const std::vector<MidiEvent>& midi, Mode mode, Start start, int key, int octave, bool preview)
+    {
+        const double ppqPerSample = tr.bpm / 60.0 / sr;
+        const float cutoffCoef = 1.0f - std::exp (-1.0f / (0.012f * sr));  // 12 ms: automation stays smooth
+        if (cutoffSmooth < 0) cutoffSmooth = p.cutoff;
+        const float outGain = std::pow (10.0f, (p.volumeDb + p.trimDb) / 20.0f);
+        const float pumpCoef = 1.0f - std::exp (-1.0f / (0.0025f * sr));
+
+        // ---- pattern events for this block ----
+        if (mode != lastMode) { voice.kill(); pending.clear(); triggers.clear(); heldMidi.clear(); lastMode = mode; }
+
+        size_t mi = 0;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            // incoming MIDI at this sample
+            while (mi < midi.size() && midi[mi].offset <= i)
+            {
+                const auto& e = midi[mi++];
+                if (mode == Mode::Midi) handleMidiPlay (e, p, octave);
+                else handleTrigger (e);
+            }
+
+            const double ppq = tr.ppq + i * ppqPerSample;
+
+            if (mode == Mode::Pattern)
+            {
+                if (gateGrace > 0) --gateGrace;
+                const bool seqGate = preview || (start == Start::Transport ? tr.running : (! triggers.empty() || gateGrace > 0));
+                const bool jumped = std::abs (ppq - expectedPpq) > 0.01;
+                if (seqGate && (! seqWasOn || jumped))
+                {
+                    if (jumped && seqWasOn) { voice.kill(); pending.clear(); }
+                    lastStepDone = (int64_t) std::floor (ppq * 4.0 - 1.0e-6);
+                }
+                if (! seqGate && seqWasOn) { voice.kill(); pending.clear(); }
+                seqWasOn = seqGate;
+                if (! triggers.empty()) lastTrigger = triggers.back();
+                if (seqGate)
+                {
+                    const int transpose = start == Start::Note ? ((lastTrigger % 12) - 9 + 12) % 12 : 0;
+                    stepSequencer (ppq, p, (key + transpose) % 12);
+                }
+            }
+            else seqWasOn = false;
+            expectedPpq = ppq + ppqPerSample;
+
+            // ---- audio ----
+            cutoffSmooth += (p.cutoff - cutoffSmooth) * cutoffCoef;
+            float x = voice.render (p, cutoffSmooth);
+
+            // tempo-synced pump (runs on the song grid, or free when nothing plays)
+            const double beatPos = ppq;
+            const float ph = (float) (beatPos - std::floor (beatPos));
+            float target = 1.0f;
+            if (p.pump > 0.001f)
+            {
+                const float t = std::clamp (ph / std::max (p.pumpLen, 0.05f), 0.0f, 1.0f);
+                const float shape = 1.0f - t * t * (3.0f - 2.0f * t);       // smoothstep back up
+                target = 1.0f - p.pump * 0.92f * shape;
+            }
+            pumpGain += (target - pumpGain) * pumpCoef;
+            x *= pumpGain;
+
+            // DC block + gain + gentle safety clip
+            const float y = x - dcX + 0.9995f * dcY; dcX = x; dcY = y;
+            float o = y * outGain;
+            if (std::abs (o) > 0.8f) o = (o > 0 ? 1.0f : -1.0f) * (0.8f + 0.2f * fastTanh ((std::abs (o) - 0.8f) * 5.0f));
+            outL[i] = o; outR[i] = o;   // bass stays mono
+        }
+        currentStep = seqWasOn ? (int) (lastStepDone % Pattern::steps + Pattern::steps) % Pattern::steps : -1;
+    }
+
+    int currentStep = -1;
+
+private:
+    struct Pending { double offPpq; int id; };
+
+    void handleMidiPlay (const MidiEvent& e, const Params& p, int octave)
+    {
+        const int n = e.note + octave * 12;
+        if (e.on)
+        {
+            const bool legato = ! heldMidi.empty() && p.glide > 0.0f;
+            heldMidi.erase (std::remove (heldMidi.begin(), heldMidi.end(), n), heldMidi.end());
+            heldMidi.push_back (n);
+            voice.noteOn (n, (float) n, e.velocity, legato, p);
+        }
+        else
+        {
+            const bool wasTop = ! heldMidi.empty() && heldMidi.back() == n;
+            heldMidi.erase (std::remove (heldMidi.begin(), heldMidi.end(), n), heldMidi.end());
+            if (wasTop && ! heldMidi.empty())
+                voice.noteOn (heldMidi.back(), (float) heldMidi.back(), e.velocity > 0 ? e.velocity : 0.8f, true, p);   // fall back, legato
+            else if (wasTop)
+                voice.noteOff (n);
+        }
+    }
+
+    void handleTrigger (const MidiEvent& e)
+    {
+        if (e.on)
+        {
+            triggers.erase (std::remove (triggers.begin(), triggers.end(), e.note), triggers.end());
+            triggers.push_back (e.note);
+            gateGrace = 0;
+        }
+        else
+        {
+            triggers.erase (std::remove (triggers.begin(), triggers.end(), e.note), triggers.end());
+            if (triggers.empty()) gateGrace = (int) (0.004f * sr);   // FL re-triggers looped notes: bridge the gap
+        }
+    }
+
+    double stepOnset (int64_t k, const Params& p) const
+    {
+        return (double) k / 4.0 + ((k & 1) ? p.swing * 0.125 : 0.0);
+    }
+
+    void stepSequencer (double ppq, const Params& p, int rootPc)
+    {
+        // note offs due
+        for (size_t j = 0; j < pending.size();)
+        {
+            if (ppq >= pending[j].offPpq) { voice.noteOff (pending[j].id); pending.erase (pending.begin() + (long) j); }
+            else ++j;
+        }
+        // next step onset reached?
+        const int64_t next = lastStepDone + 1;
+        if (ppq < stepOnset (next, p)) return;
+        lastStepDone = next;
+
+        const int step = (int) (((next % Pattern::steps) + Pattern::steps) % Pattern::steps);
+        if (pattern == nullptr) return;
+        const Note* n = pattern->at (step);
+        if (n == nullptr) return;
+
+        const int root = 28 + ((rootPc - 4 + 12) % 12);      // E1 .. D#2
+        int pitch = root + n->semi;
+        while (pitch < 26) pitch += 12;
+        const bool legato = prevSlide && voice.isActive();
+        const int id = ++noteCounter;
+        voice.noteOn (id, (float) pitch, n->velocity, legato, p);
+        const double len = n->length / 4.0;
+        const double gap = n->slide ? -0.02 : std::min (0.035, len * 0.18);
+        pending.push_back ({ stepOnset (next, p) + len - gap, id });
+        prevSlide = n->slide;
+    }
+
+    float sr = 44100.0f;
+    Voice voice;
+    const Pattern* pattern = nullptr;
+    std::vector<int> heldMidi, triggers;
+    std::vector<Pending> pending;
+    Mode lastMode = Mode::Pattern;
+    bool seqWasOn = false, prevSlide = false;
+    int64_t lastStepDone = -1;
+    int noteCounter = 1000, gateGrace = 0;
+    float pumpGain = 1.0f, dcX = 0, dcY = 0, cutoffSmooth = -1.0f;
+    double expectedPpq = -1.0;
+    int lastTrigger = 57;
+};
+} // namespace nb
