@@ -149,7 +149,9 @@ float Voice::oscSample (int wave, float t, float dt, float pw, float shape, floa
 void Voice::render (float* left, float* right, int numSamples, const SoundParams& p, const ModState& mod)
 {
     if (! active) return;
-    updateEnvelopes (p);
+    // Only while the key is held: JUCE's ADSR recalculates the release rate from the sustain level,
+    // so with sustain 0 a parameter update during the release would cut the note (a click).
+    if (gate) updateEnvelopes (p);
 
     const bool supersaw = p.osc1Wave == 7 || p.osc2Wave == 7;
     const int uni = supersaw ? maxUnison : juce::jlimit (1, maxUnison, p.unison);

@@ -311,8 +311,10 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
             if (longSound)  w *= rf.feel == 'l' ? 3.0f : (rf.feel == 's' ? 0.25f : 1.0f);
             if (shortSound) w *= rf.feel == 's' ? 3.0f : (rf.feel == 'l' ? 0.25f : 1.0f);
         }
+        const auto m = riffSteps (rf.motif);
         int cnt = 0;
-        for (auto* b : rf.bars) for (int k = 0; k < 16; ++k) if (b[k] != '.' && b[k] != '-') ++cnt;
+        for (char ch : m) if (ch != '.' && ch != '-') ++cnt;
+        if (m.size() == 16) cnt *= 2;                                   // notes per two bars
         if (std::find (recentRiffs.begin(), recentRiffs.end(), i) != recentRiffs.end()) w *= 0.05f;   // no repeats
         cands.push_back ({ i, cnt, w });
     }
@@ -335,28 +337,41 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
 
     const auto& rf = lib[(size_t) pick->index];
     const bool ninth = chance (r, 0.5f);
-    static const int order[8] { 0, 1, 2, 3, 0, 1, 2, 4 };
-    for (int b = 0; b < 8; ++b)
+    const std::string M = riffSteps (rf.motif), V = riffSteps (rf.variant), A = riffSteps (rf.answer);
+    // A A A B: 1-bar motifs M M M V | M M M A, 2-bar motifs M M V A
+    std::string line;
+    if (M.size() == 16) line = M + M + M + V + M + M + M + A;
+    else                line = M + M + V + A;
+    if (line.size() != 128) return false;
+    const bool absolute = kind == 'P' || kind == 'L';      // pentatonic hooks sit over every chord
+
+    for (int s = 0; s < 128; ++s)
     {
-        const char* bar = rf.bars[order[b]];
+        const char ch = line[(size_t) s];
+        if (ch == '.') continue;
+        if (ch == '-') { if (! hits.empty() && hits.back().step + hits.back().length == s) hits.back().length++; continue; }
+        const int b = s / 16;
         int c = progression[(size_t) b]; if (c >= 4) c -= n;
-        const int root = c;                                         // closest chord root: the line stays in its register
-        for (int i = 0; i < 16; ++i)
+        Hit h;
+        h.step = s;
+        h.length = 1;
+        if (ch == 'x')
         {
-            const char ch = bar[i];
-            if (ch == '.') continue;
-            if (ch == '-') { if (! hits.empty() && hits.back().step + hits.back().length == b * 16 + i) hits.back().length++; continue; }
-            Hit h;
-            h.step = b * 16 + i;
-            h.length = 1;
-            if (ch == 'x')
-            {
-                if (o.style != StyleDefault) h.degrees = styleVoicing (o.style, root, ninth, kind == 'S');
-                else h.degrees = chordStack (root, ninth, kind == 'S');
-            }
-            else h.degrees = { root + riffDegree (ch) };
-            hits.push_back (h);
+            if (o.style != StyleDefault) h.degrees = styleVoicing (o.style, c, ninth, kind == 'S');
+            else h.degrees = chordStack (c, ninth, kind == 'S');
         }
+        else
+        {
+            int d = riffDegree (ch);
+            if (absolute && n != 7)
+            {   // written for the 7-note minor scale: map onto the 5-note pentatonic
+                static const int toPenta[7] { 0, 0, 1, 2, 3, 3, 4 };
+                const int oct = (int) std::floor ((float) d / 7.0f);
+                d = oct * n + toPenta[((d % 7) + 7) % 7];
+            }
+            h.degrees = { absolute ? d : c + d };
+        }
+        hits.push_back (h);
     }
     if (kind == 'B')
         for (auto& h : hits) h.accent = (h.step % 4 == 2) && chance (r, 0.3f);

@@ -130,7 +130,7 @@ private:
     void processFx (juce::AudioBuffer<float>&, const SoundParams&, const Transport&, double ppqStart, double ppqPerSample);
 
     double sr = 44100.0;
-    std::array<Voice, 12> voices;
+    std::array<Voice, 16> voices;
     std::vector<Event> events;
     juce::uint64 ageCounter = 0;
     std::vector<int> heldNotes;

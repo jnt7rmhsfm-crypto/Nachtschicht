@@ -54,7 +54,9 @@ void Engine::noteOn (int note, float vel, bool accent, bool slide, int fx, const
         {   // steal the oldest released voice first, else the oldest one
             for (auto& v : voices) if (! v.isGateOn() && (target == nullptr || v.age < target->age)) target = &v;
             if (target == nullptr) { target = &voices[0]; for (auto& v : voices) if (v.age < target->age) target = &v; }
-            target->kill();
+            // no kill(): the stolen voice keeps its envelope level, oscillator phase and filter state,
+            // so the new note starts without a click
+            target->release();
         }
         target->age = ++ageCounter;
         target->start (note, vel, accent, true, p.glide, p, fx);
