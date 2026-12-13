@@ -293,9 +293,10 @@ MainView::MainView (NachtschichtProcessor& p)
     for (auto* c : { &category, &presetBox }) addAndMakeVisible (c);
     category.addItem ("Alle Sounds", 1);
     category.addItem ("Favoriten", 2);
-    int id = 3;
+    category.addItem ("Tech House (alle)", 3);
+    int id = 4;
     for (auto& c : ns::presetCategories()) category.addItem (c, id++);
-    category.setSelectedId (1, dontSendNotification);
+    category.setSelectedId (3, dontSendNotification);
     category.onChange = [this] { rebuildPresetList(); };
     presetBox.onChange = [this]
     {
@@ -313,7 +314,7 @@ MainView::MainView (NachtschichtProcessor& p)
     randBtn.onClick = [this]
     {
         const int cid = category.getSelectedId();
-        proc.randomPreset (cid >= 3 ? category.getText() : String());
+        proc.randomPreset (cid >= 4 ? category.getText() : (cid == 3 ? String ("Tech House") : String()));
     };
     previewBtn.setButtonText (String::fromUTF8 ("\u25B6  PLAY"));
     previewBtn.setClickingTogglesState (true);
@@ -450,7 +451,8 @@ void MainView::rebuildPresetList()
     {
         const auto& p = lib[i];
         if (cid == 2 && ! proc.isFavourite ((int) i)) continue;
-        if (cid >= 3 && p.category != cat) continue;
+        if (cid == 3 && ! p.curated) continue;
+        if (cid >= 4 && p.category != cat) continue;
         if (q.isNotEmpty() && ! p.name.containsIgnoreCase (q) && ! p.category.containsIgnoreCase (q)) continue;
         listed.add ((int) i);
         presetBox.addItem ((proc.isFavourite ((int) i) ? "* " : "") + p.name, listed.size());

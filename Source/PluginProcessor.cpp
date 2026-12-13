@@ -142,7 +142,7 @@ void NachtschichtProcessor::randomPreset (const juce::String& category)
     const auto& lib = presetLibrary();
     juce::Array<int> c;
     for (size_t i = 0; i < lib.size(); ++i)
-        if (category.isEmpty() || lib[i].category == category) c.add ((int) i);
+        if (category.isEmpty() || lib[i].category == category || (category == "Tech House" && lib[i].curated)) c.add ((int) i);
     if (! c.isEmpty()) { pushHistory(); loadPreset (c[rng.nextInt (c.size())]); }
 }
 

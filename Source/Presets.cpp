@@ -277,7 +277,7 @@ const std::vector<Preset>& presetLibrary()
         for (auto& c : curatedList())
         {
             Preset p;
-            p.name = c.name; p.category = c.cat; p.role = c.role; p.style = c.style;
+            p.name = c.name; p.category = "Tech House: " + juce::String::fromUTF8 (c.cat); p.role = c.role; p.style = c.style;
             p.families = c.fam; p.info = juce::String::fromUTF8 (c.info); p.curated = true;
             if (c.base != nullptr) p.values = archetypeValues (c.base);
             if (c.role == Role::Bass) for (auto id : { "delayMix", "reverbMix", "chorus" }) p.values[id] = 0.0f;
