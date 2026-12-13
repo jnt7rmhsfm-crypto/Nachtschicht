@@ -22,6 +22,10 @@ public:
         int   form = 0;        // 0 auto, 1 = 2 bars, 2 = 4 bars, 3 = 8 bars
         float arc = 0.3f;      // tension: thinner first half
         int   style = 0;       // ns::Style of the preset (instrument-specific patterns)
+        // what the sound does, so the rhythm fits it
+        float ring = 0.4f;     // how long a note rings out (s); 2 = sustained
+        bool  acid = false;    // resonant + slides
+        bool  glide = false;   // mono / legato with glide
     };
 
     Pattern generate (const Options&, const Pattern* previous, juce::Random&);

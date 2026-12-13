@@ -23,7 +23,7 @@ const StringArray& soundParamIds()
         "filterType", "cutoff", "reso", "envAmt", "drive", "keyTrack", "fA", "fD", "fS", "fR",
         "aA", "aD", "aS", "aR", "polyMode", "glide", "accent", "velSens",
         "lfoRate", "lfoShape", "lfoTarget", "lfoDepth", "lfo2Rate", "lfo2Shape", "lfo2Target", "lfo2Depth",
-        "m1Src", "m1Dst", "m1Amt", "m2Src", "m2Dst", "m2Amt", "chorusMode", "delayMode", "gate", "gatePattern",
+        "m1Src", "m1Dst", "m1Amt", "m2Src", "m2Dst", "m2Amt", "chorusMode", "delayMode", "gate", "gatePattern", "autoFx",
         "sat", "crush", "chorus", "delayMix", "delayTime", "delayFb", "reverbMix", "reverbSize", "pump", "width", "volume" };
     return ids;
 }
@@ -111,6 +111,7 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("pump", "Sidechain", { 0.0f, 1.0f }, 0.0f);
     c ("chorusMode", "Chorus Typ", chorusModeNames, 0);
     c ("delayMode", "Delay Typ", delayModeNames, 0);
+    c ("autoFx", "Auto-FX", StringArray { "Aus", "An" }, 1);
     f ("gate", "Gate", { 0.0f, 1.0f }, 0.0f);
     c ("gatePattern", "Gate Muster", gatePatternNames, 0);
     f ("width", "Breite", { 0.0f, 2.0f }, 1.0f);
@@ -160,7 +161,7 @@ SoundParams readSound (AudioProcessorValueTreeState& s)
     p.lfo2Rate = (int) v (s, "lfo2Rate"); p.lfo2Shape = (int) v (s, "lfo2Shape"); p.lfo2Target = (int) v (s, "lfo2Target"); p.lfo2Depth = v (s, "lfo2Depth");
     p.mSrc[0] = (int) v (s, "m1Src"); p.mDst[0] = (int) v (s, "m1Dst"); p.mAmt[0] = v (s, "m1Amt");
     p.mSrc[1] = (int) v (s, "m2Src"); p.mDst[1] = (int) v (s, "m2Dst"); p.mAmt[1] = v (s, "m2Amt");
-    p.chorusMode = (int) v (s, "chorusMode"); p.delayMode = (int) v (s, "delayMode");
+    p.chorusMode = (int) v (s, "chorusMode"); p.delayMode = (int) v (s, "delayMode"); p.autoFx = v (s, "autoFx") > 0.5f;
     p.gate = v (s, "gate"); p.gatePattern = (int) v (s, "gatePattern");
     p.filterType = (int) v (s, "filterType");
     p.cutoff = v (s, "cutoff"); p.reso = v (s, "reso"); p.envAmt = v (s, "envAmt"); p.drive = v (s, "drive"); p.keyTrack = v (s, "keyTrack");

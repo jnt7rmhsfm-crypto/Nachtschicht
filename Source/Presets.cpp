@@ -169,22 +169,35 @@ std::vector<Variation> variations (Role role)
     auto mul = [] (V& v, const char* id, float def, float m, float lo, float hi) { v[id] = juce::jlimit (lo, hi, get (v, id, def) * m); };
     auto add = [] (V& v, const char* id, float def, float a, float lo, float hi) { v[id] = juce::jlimit (lo, hi, get (v, id, def) + a); };
 
+    // every variation is a clearly different character, not just a small tweak
+    auto isBasicWave = [] (const V& v) { const int w = (int) get (v, "osc1Wave", 0); return w <= 2; };
     std::vector<Variation> list;
-    list.push_back ({ "Dark", [=] (V& v, Role) { mul (v, "cutoff", 1800, 0.55f, 40, 20000); add (v, "reverbMix", 0.15f, 0.1f, 0, 1); add (v, "sat", 0.1f, 0.05f, 0, 1); } });
-    list.push_back ({ "Grit", [=] (V& v, Role) { add (v, "drive", 0.15f, 0.3f, 0, 1); add (v, "sat", 0.1f, 0.25f, 0, 1); add (v, "crush", 0, 0.08f, 0, 1); } });
+    list.push_back ({ "Dark", [=] (V& v, Role r) {
+        mul (v, "cutoff", 1800, 0.4f, 40, 20000); add (v, "reso", 0.25f, 0.12f, 0, 0.9f);
+        v["filterType"] = 6; add (v, "reverbMix", 0.15f, 0.15f, 0, 1); v["drift"] = 0.35f;
+        if (r != Role::Bass) { v["delayMode"] = 1; add (v, "delayMix", 0.15f, 0.1f, 0, 1); } else add (v, "subLevel", 0.3f, 0.25f, 0, 1); } });
+    list.push_back ({ "Grit", [=] (V& v, Role) {
+        add (v, "drive", 0.15f, 0.45f, 0, 1); add (v, "sat", 0.1f, 0.35f, 0, 1); add (v, "crush", 0, 0.1f, 0, 1);
+        v["filterType"] = 4; add (v, "reso", 0.25f, 0.15f, 0, 0.9f);
+        if (isBasicWave (v)) { v["osc1Wave"] = 10; v["shape"] = 0.45f; } } });
     if (role == Role::Bass)
     {
-        list.push_back ({ "Deep",  [=] (V& v, Role) { mul (v, "cutoff", 1800, 0.75f, 40, 20000); add (v, "subLevel", 0.3f, 0.3f, 0, 1); } });
-        list.push_back ({ "Tight", [=] (V& v, Role) { mul (v, "aD", 0.4f, 0.5f, 0.01f, 5); mul (v, "fD", 0.35f, 0.5f, 0.01f, 5); mul (v, "aR", 0.2f, 0.5f, 0.01f, 5); mul (v, "aS", 0.7f, 0.5f, 0, 1); } });
-        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.55f; } });
-        list.push_back ({ "Acid",  [=] (V& v, Role) { add (v, "reso", 0.25f, 0.35f, 0, 0.95f); add (v, "envAmt", 0.35f, 0.3f, -1, 1); v["polyMode"] = 2; v["glide"] = 0.06f; v["accent"] = 0.85f; } });
+        list.push_back ({ "Deep",  [=] (V& v, Role) { v["osc1Wave"] = 4; v["oscMix"] = 0.25f; add (v, "subLevel", 0.3f, 0.35f, 0, 1); mul (v, "cutoff", 1800, 0.7f, 40, 20000); v["reso"] = 0.1f; v["pEnvAmt"] = 3; v["pEnvDecay"] = 0.03f; } });
+        list.push_back ({ "Tight", [=] (V& v, Role) { mul (v, "aD", 0.4f, 0.45f, 0.01f, 5); mul (v, "fD", 0.35f, 0.45f, 0.01f, 5); mul (v, "aR", 0.2f, 0.4f, 0.01f, 5); v["aS"] = 0; v["pEnvAmt"] = 6; v["pEnvDecay"] = 0.02f; add (v, "envAmt", 0.35f, 0.2f, -1, 1); v["polyMode"] = 1; } });
+        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.7f; v["lfo2Target"] = 0; v["lfo2Rate"] = 6; v["lfo2Depth"] = 0.25f; add (v, "sat", 0.1f, 0.15f, 0, 1); } });
+        list.push_back ({ "Acid",  [=] (V& v, Role) { v["filterType"] = 5; v["reso"] = 0.8f; v["envAmt"] = 0.7f; v["fD"] = 0.18f; v["fS"] = 0; v["polyMode"] = 2; v["glide"] = 0.06f; v["accent"] = 0.9f; if (isBasicWave (v)) v["osc1Wave"] = 0; v["delayMode"] = 1; v["delayMix"] = 0.1f; } });
     }
     else
     {
-        list.push_back ({ "Wide",  [=] (V& v, Role) { v["unison"] = juce::jmax (5.0f, get (v, "unison", 1)); add (v, "uniDetune", 0.25f, 0.15f, 0, 1); v["width"] = 1.5f; add (v, "chorus", 0, 0.2f, 0, 1); } });
-        list.push_back ({ "Dub",   [=] (V& v, Role) { add (v, "delayMix", 0.15f, 0.25f, 0, 1); v["delayFb"] = 0.55f; v["delayTime"] = 5; add (v, "reverbMix", 0.15f, 0.15f, 0, 1); mul (v, "cutoff", 1800, 0.8f, 40, 20000); } });
-        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.6f; } });
-        list.push_back ({ "Tight", [=] (V& v, Role) { mul (v, "aD", 0.4f, 0.5f, 0.01f, 5); mul (v, "fD", 0.35f, 0.5f, 0.01f, 5); mul (v, "aR", 0.2f, 0.5f, 0.01f, 5); mul (v, "aS", 0.7f, 0.5f, 0, 1); } });
+        list.push_back ({ "Wide",  [=] (V& v, Role) { if ((int) get (v, "osc1Wave", 0) == 0) v["osc1Wave"] = 7; v["unison"] = 7; add (v, "uniDetune", 0.25f, 0.2f, 0, 1); v["width"] = 1.7f; v["chorusMode"] = 1; add (v, "chorus", 0, 0.45f, 0, 1); add (v, "reverbMix", 0.15f, 0.1f, 0, 1); } });
+        list.push_back ({ "Dub",   [=] (V& v, Role) { v["delayMode"] = 1; v["delayMix"] = juce::jmax (0.4f, get (v, "delayMix", 0.15f)); v["delayFb"] = 0.62f; v["delayTime"] = 5; add (v, "reverbMix", 0.15f, 0.25f, 0, 1); mul (v, "cutoff", 1800, 0.65f, 40, 20000);
+                                                     v["lfo2Target"] = 0; v["lfo2Rate"] = 11; v["lfo2Depth"] = 0.35f; } });
+        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.8f; v["gate"] = 0.6f; v["gatePattern"] = 0; add (v, "sat", 0.1f, 0.15f, 0, 1); } });
+        if (role == Role::Pad || role == Role::FX)
+            list.push_back ({ "Motion", [=] (V& v, Role) { v["lfo2Target"] = 0; v["lfo2Rate"] = 6; v["lfo2Shape"] = 1; v["lfo2Depth"] = 0.4f; v["gate"] = 0.5f; v["gatePattern"] = 2; v["delayMode"] = 1; add (v, "delayMix", 0.15f, 0.15f, 0, 1); } });
+        else
+        list.push_back ({ "Tight", [=] (V& v, Role) { v["aD"] = juce::jlimit (0.06f, 5.0f, get (v, "aD", 0.4f) * 0.6f); mul (v, "fD", 0.35f, 0.5f, 0.02f, 5); mul (v, "aR", 0.2f, 0.5f, 0.02f, 5); mul (v, "aS", 0.7f, 0.3f, 0, 1); v["aA"] = 0.002f;
+                                                     add (v, "envAmt", 0.35f, 0.25f, -1, 1); v["pEnvAmt"] = 4; v["pEnvDecay"] = 0.015f; mul (v, "reverbMix", 0.15f, 0.5f, 0, 1); } });
     }
     return list;
 }

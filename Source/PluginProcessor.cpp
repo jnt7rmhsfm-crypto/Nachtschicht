@@ -156,6 +156,12 @@ Generator::Options NachtschichtProcessor::genOptions() const
     o.lockNotes = apvts.getRawParameterValue ("lockNotes")->load() > 0.5f;
     o.form = (int) apvts.getRawParameterValue ("form")->load();
     o.arc = apvts.getRawParameterValue ("arc")->load();
+    auto raw = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
+    const float aS = raw ("aS"), aD = raw ("aD"), aR = raw ("aR"), aA = raw ("aA");
+    o.ring = (aS > 0.35f || aA > 0.3f) ? 2.0f : aD + aR * 0.3f;
+    const bool mono = raw ("polyMode") > 0.5f;
+    o.glide = (int) raw ("polyMode") == 2 || (mono && raw ("glide") > 0.02f);
+    o.acid = raw ("reso") > 0.6f && (o.glide || (int) raw ("filterType") == 5);
     const auto& lib = presetLibrary();
     const int pi = getPresetIndex();
     if (pi >= 0 && pi < (int) lib.size() && lib[(size_t) pi].role == o.role) o.style = lib[(size_t) pi].style;

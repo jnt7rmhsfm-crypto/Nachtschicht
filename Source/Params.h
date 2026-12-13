@@ -56,6 +56,7 @@ struct SoundParams
 
     float sat = 0, crush = 0, chorus = 0, delayMix = 0, delayFb = 0.35f, reverbMix = 0, reverbSize = 0.6f, pump = 0, width = 1.0f, volume = -6.0f;
     int   delayTime = 5;
+    bool  autoFx = true;
 };
 
 struct GenParams

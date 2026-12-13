@@ -12,7 +12,7 @@ void Engine::prepare (double sampleRate, int maxBlock)
     chorus.prepare (spec);
     chorus.setRate (0.5f); chorus.setDepth (0.35f); chorus.setCentreDelay (9.0f); chorus.setFeedback (0.0f);
     vintage.prepare (sampleRate);
-    reverb.prepare (spec);
+    hall.prepare (sampleRate);
     pumpGain.reset (sampleRate, 0.002);
     heldNotes.reserve (128);
     pendingOffs.reserve (1024);
@@ -35,7 +35,7 @@ void Engine::reset()
     delayBuf.clear();
     chorus.reset();
     vintage.reset();
-    reverb.reset();
+    hall.reset();
     delayLpL.reset(); delayLpR.reset(); delayHpL.reset(); delayHpR.reset();
     seqWasRunning = false;
     expectedPpq = -1.0;
@@ -341,6 +341,16 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
     juce::FloatVectorOperations::copy (L, sl, numSamples);
     if (out.getNumChannels() > 1) juce::FloatVectorOperations::copy (out.getWritePointer (1), srr, numSamples);
 
+    if (pattern != fxPattern)
+    {   // how busy is the figure? (distinct, non-ghost onsets per bar)
+        fxPattern = pattern;
+        int onsets = 0, last = -1;
+        if (pattern != nullptr)
+            for (auto& nt : pattern->notes)
+                if (! (nt.fx & fxGhost) && nt.step != last) { ++onsets; last = nt.step; }
+        fxDense = juce::jlimit (0.0f, 1.0f, (float) onsets / 8.0f / 10.0f);
+    }
+    cleanLows = role != Role::Bass && role != Role::Perc && role != Role::FX;
     processFx (out, p, tr, ppqStart, ppqPerSample);
 }
 
@@ -350,6 +360,25 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
     if (buf.getNumChannels() < 2) return;
     auto* l = buf.getWritePointer (0);
     auto* r = buf.getWritePointer (1);
+
+    // ---- Auto-FX: the effects follow the rhythm. Sparse figures get long echoes and space,
+    //      busy ones stay drier so the groove keeps its punch.
+    float dlMix = p.delayMix, dlFb = p.delayFb, rvMix = p.reverbMix;
+    if (p.autoFx)
+    {
+        const float sparse = juce::jlimit (0.0f, 1.0f, (0.55f - fxDense) / 0.4f);
+        const float busy   = juce::jlimit (0.0f, 1.0f, (fxDense - 0.55f) / 0.35f);
+        dlMix = juce::jlimit (0.0f, 1.0f, dlMix * (1.0f + 0.45f * sparse - 0.5f * busy));
+        dlFb  = juce::jlimit (0.0f, 0.9f, dlFb + 0.12f * sparse - 0.15f * busy);
+        rvMix = juce::jlimit (0.0f, 1.0f, rvMix * (1.0f + 0.35f * sparse - 0.4f * busy));
+    }
+
+    // ---- keep the low end clean: everything that is not a bass loses its rumble
+    if (cleanLows)
+    {
+        const float a = 2.0f * juce::MathConstants<float>::pi * 110.0f / (float) sr;
+        for (int i = 0; i < n; ++i) { cleanL += (l[i] - cleanL) * a; cleanR += (r[i] - cleanR) * a; l[i] -= cleanL; r[i] -= cleanR; }
+    }
 
     if (p.sat > 0.001f)
     {
@@ -394,7 +423,7 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
 
     // ---- delay: digital ping-pong or tape, plus automatic throws ----------------------
     const float throwDecay = std::exp (-1.0f / (float) (60.0 / juce::jlimit (20.0, 999.0, tr.bpm) * 1.5 * sr));
-    const float wet = juce::jmax (p.delayMix, throwEnv > 0.001f ? throwAmount * 0.7f : 0.0f);
+    const float wet = juce::jmax (dlMix, throwEnv > 0.001f ? throwAmount * 0.7f : 0.0f);
     if (wet > 0.001f || throwEnv > 0.001f)
     {
         const int dlen = delayBuf.getNumSamples();
@@ -405,7 +434,7 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
         const bool tape = p.delayMode == 1;
         const float glp = std::tan (juce::MathConstants<float>::pi * (tape ? 2800.0f : 4500.0f) / (float) sr);
         const float ghp = std::tan (juce::MathConstants<float>::pi * 250.0f / (float) sr);
-        const float baseIn = wet > 0.0f ? p.delayMix / wet : 0.0f;
+        const float baseIn = wet > 0.0f ? dlMix / wet : 0.0f;
         for (int i = 0; i < n; ++i)
         {
             float d = dsamp;
@@ -425,7 +454,7 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
             if (tape) { fl = fastTanh (fl * 1.3f) * 0.8f; fr = fastTanh (fr * 1.3f) * 0.8f; }
             const float inGain = juce::jmin (1.0f, baseIn + throwEnv);
             throwEnv *= throwDecay;
-            const float fb = juce::jmax (p.delayFb, throwEnv > 0.01f ? 0.5f : 0.0f);
+            const float fb = juce::jmax (dlFb, throwEnv > 0.01f ? 0.5f : 0.0f);
             dl[delayWrite] = 0.5f * (l[i] + r[i]) * inGain + fl * fb;
             dr[delayWrite] = fr * fb;
             if (++delayWrite >= dlen) delayWrite = 0;
@@ -434,17 +463,8 @@ void Engine::processFx (juce::AudioBuffer<float>& buf, const SoundParams& p, con
         }
     }
 
-    if (p.reverbMix > 0.001f)
-    {
-        juce::dsp::Reverb::Parameters rp;
-        rp.roomSize = 0.45f + p.reverbSize * 0.53f;
-        rp.damping = 0.55f;
-        rp.wetLevel = p.reverbMix * 0.6f;
-        rp.dryLevel = 1.0f - p.reverbMix * 0.35f;
-        rp.width = 1.0f;
-        reverb.setParameters (rp);
-        reverb.process (ctx);
-    }
+    if (rvMix > 0.001f)
+        for (int i = 0; i < n; ++i) hall.process (l[i], r[i], rvMix * 0.9f, p.reverbSize);
 
     const float vol = juce::Decibels::decibelsToGain (p.volume);
     for (int i = 0; i < n; ++i)

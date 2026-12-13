@@ -350,7 +350,8 @@ MainView::MainView (NachtschichtProcessor& p)
         { { "MOD 2", { { "m2Src", "Quelle" }, { "m2Dst", "Ziel" }, { "m2Amt", "Menge" } } },
           { "GATE", { { "gate", "Gate" }, { "gatePattern", "Muster" } } },
           { "CHORUS", { { "chorusMode", "Typ" }, { "chorus", "Menge" } } },
-          { "DELAY", { { "delayMode", "Typ" }, { "delayMix", "Mix" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" } } } },
+          { "DELAY", { { "delayMode", "Typ" }, { "delayMix", "Mix" }, { "delayTime", "Zeit" }, { "delayFb", "Feedback" } } },
+          { "AUTO-FX", { { "autoFx", "Folgt Rhythmus" } } } },
         { { "RAUM & DRUCK", { { "reverbMix", "Hall" }, { "reverbSize", "Grösse" }, { "width", "Breite" }, { "pump", "Sidechain" }, { "sat", "Sättigung" }, { "crush", "Crush" }, { "volume", "Volume" } } },
           { "MAKROS", { { "mDark", "DARK" }, { "mGrit", "GRIT" }, { "mSpace", "SPACE" }, { "mMove", "MOVEMENT" } } } } };
 

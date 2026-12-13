@@ -41,6 +41,72 @@ struct VintageChorus
     }
 };
 
+/** Smooth 8-line feedback delay network reverb: dense, dark tail without the metallic
+    ringing of a comb-filter reverb. Low end is filtered out of the input so bass stays clean. */
+struct HallReverb
+{
+    static constexpr int N = 8;
+    std::vector<float> line[N];
+    int pos[N] {}, len[N] {};
+    float lp[N] {};
+    std::vector<float> pre; int prePos = 0;
+    float hpState = 0, sr = 44100, modPhase = 0;
+    float gain[N] {}; float cachedSize = -1.0f;
+    void prepare (double rate)
+    {
+        sr = (float) rate;
+        static const float ms[N] { 29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 59.9f, 67.7f, 73.1f };
+        for (int i = 0; i < N; ++i) { len[i] = (int) (ms[i] * 0.001f * sr * 1.6f); line[i].assign ((size_t) len[i] + 64, 0.0f); pos[i] = 0; lp[i] = 0; }
+        pre.assign ((size_t) (0.03f * sr) + 1, 0.0f); prePos = 0;
+    }
+    void reset() { for (auto& l : line) std::fill (l.begin(), l.end(), 0.0f); std::fill (pre.begin(), pre.end(), 0.0f); for (auto& x : lp) x = 0; hpState = 0; }
+    /** size 0..1 -> decay, damp 0..1 */
+    inline void process (float& l, float& r, float mix, float size)
+    {
+        float in = 0.5f * (l + r);
+        hpState += (in - hpState) * (2.0f * 3.14159f * 180.0f / sr);   // remove lows from the reverb input
+        in -= hpState;
+        pre[(size_t) prePos] = in; if (++prePos >= (int) pre.size()) prePos = 0;
+        in = pre[(size_t) prePos];
+
+        if (size != cachedSize)
+        {
+            cachedSize = size;
+            const float rt = 0.8f + size * 4.2f;                          // seconds
+            for (int i = 0; i < N; ++i) gain[i] = std::pow (10.0f, -3.0f * (float) len[i] / (rt * sr));
+        }
+        modPhase += 0.3f / sr; if (modPhase >= 1.0f) modPhase -= 1.0f;
+        const float mod = std::sin (6.2831853f * modPhase);
+        float y[N];
+        for (int i = 0; i < N; ++i)
+        {
+            float d = (float) len[i] - 1.0f - ((i & 1) ? mod : -mod) * 6.0f;
+            float rp = (float) pos[i] - d; while (rp < 0) rp += (float) line[i].size();
+            const int i0 = (int) rp; const float f = rp - (float) i0;
+            const float* L = line[i].data(); const int sz = (int) line[i].size();
+            const int i1 = i0 + 1 >= sz ? 0 : i0 + 1;
+            y[i] = L[i0] + f * (L[i1] - L[i0]);
+        }
+        // Hadamard mix (fast Walsh-Hadamard, normalised)
+        float h[N]; for (int i = 0; i < N; ++i) h[i] = y[i];
+        for (int s = 1; s < N; s <<= 1)
+            for (int i = 0; i < N; i += s * 2)
+                for (int j = i; j < i + s; ++j) { const float a = h[j], b = h[j + s]; h[j] = a + b; h[j + s] = a - b; }
+        const float norm = 0.35355339f;
+        for (int i = 0; i < N; ++i)
+        {
+            float v = h[i] * norm * gain[i];
+            lp[i] += (v - lp[i]) * 0.45f;                                   // damping: darker tail
+            const float inj = (i < 4 ? in : -in) * 0.35f;
+            line[i][(size_t) pos[i]] = lp[i] + inj;
+            if (++pos[i] >= (int) line[i].size()) pos[i] = 0;
+        }
+        const float wl = (y[0] + y[2] + y[4] + y[6]) * 0.5f, wr = (y[1] + y[3] + y[5] + y[7]) * 0.5f;
+        l = l * (1.0f - 0.3f * mix) + wl * mix;
+        r = r * (1.0f - 0.3f * mix) + wr * mix;
+    }
+};
+
 class Engine
 {
 public:
@@ -85,7 +151,9 @@ private:
     SVF delayLpL, delayLpR, delayHpL, delayHpR;
     juce::dsp::Chorus<float> chorus;
     VintageChorus vintage;
-    juce::dsp::Reverb reverb;
+    HallReverb hall;
+    float cleanL = 0, cleanR = 0; bool cleanLows = false;
+    const void* fxPattern = nullptr; float fxDense = 0.5f;
     float crushHoldL = 0, crushHoldR = 0; int crushCounter = 0;
     juce::SmoothedValue<float> pumpGain { 1.0f };
     float gateGain = 1.0f;

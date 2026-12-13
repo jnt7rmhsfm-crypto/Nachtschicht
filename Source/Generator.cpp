@@ -80,6 +80,8 @@ const std::vector<BassTpl>& bassTemplates()
         { ".R...R.R...R.R..", 's' }, { "...R.R...R.R..R.", 's' },
         { "..R-.R..R.R-..R.", 'h' }, { "...R-.R...R-.RO.", 'h' }, { "..R...R.R.R...R.", 'h' }, { "..R-..R..R..R-..", 'h' },
         { "R..R..R...R.R.O.", 'h' }, { "..R-R...R-..R.F.", 'h' },
+        { "R-----..R---..R-", 'l' }, { "R-------..R-R---", 'l' }, { "..R---..R---..R-", 'l' }, { "R---..R-..R---..", 'l' },
+        { "R-----R-----O---", 'l' }, { "..R-----..R-F-R-", 'l' },
         { "RrOr.RFr.ROr.SRO", 'a' }, { "R.Or.R.RrR.O.RrO", 'a' }, { ".RrO.R.R.rRO.R.F", 'a' }, { "R.R.rO.RR.Fr.R.O", 'a' } };
     return t;
 }
@@ -293,6 +295,19 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
 {
     const int n = (int) scaleIntervals (o.scale).size();
     const int form = resolveForm (r, o.form, o.role);
+
+    // ---- rhythm follows the sound: short sounds get busier figures, long ones calmer, held figures
+    const bool shortSound = o.ring < 0.2f;
+    const bool longSound  = o.ring > 0.75f;
+    float density = o.density + (r.nextFloat() - 0.5f) * 0.24f;               // every dice feels a bit different
+    if (o.role == Role::Pluck || o.role == Role::Stabs || o.role == Role::Arp || o.role == Role::Perc || o.role == Role::Chords)
+        density += shortSound ? 0.22f : (longSound ? -0.25f : 0.0f);
+    if (o.role == Role::Bass && longSound && o.glide && ! o.acid) density -= 0.35f;   // reese: fewer, longer notes
+    density = juce::jlimit (0.0f, 1.0f, density);
+    // displacement: the same figure started an 8th or 16th later is a new groove
+    static const int shifts[] { 0, 0, 0, 0, 2, 2, 3, 4, 6, 8, 10 };
+    const int shift = (o.role == Role::Pluck || o.role == Role::Stabs || o.role == Role::Perc || o.role == Role::Lead) ? shifts[r.nextInt (11)] : 0;
+    auto shifted = [shift] (std::string s) { if (shift == 0 || s.size() != 16) return s; std::rotate (s.begin(), s.begin() + (16 - shift), s.end()); if (s[0] == '-') s[0] = 'x'; return s; };
     progression = chooseProgression (r, o.role, form);
     auto rootAt = [&] (int bar) { int c = progression[(size_t) juce::jlimit (0, 3, bar / 2)]; return c >= 4 ? c - n : c; };
 
@@ -302,12 +317,13 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
     auto makeSlots = [&] (const std::vector<std::string>& list, int count, bool related)
     {
         std::vector<std::string> slots;
-        slots.push_back (pickByDensity (r, list, o.density));
+        slots.push_back (pickByDensity (r, list, density));
         for (int i = 1; i < count; ++i)
         {
             if (related && chance (r, 0.55f)) slots.push_back (varyBar (r, slots[0]));
-            else slots.push_back (pickByDensity (r, list, o.density, slots[0]));
+            else slots.push_back (pickByDensity (r, list, density, slots[0]));
         }
+        for (auto& s : slots) s = shifted (s);
         return slots;
     };
 
@@ -315,7 +331,11 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
     {
         case Role::Bass:
         {
-            const auto tags = grooveTags (o.groove);
+            std::string tags = grooveTags (o.groove);
+            if (o.acid) tags = "ar";                        // resonant + slides: rolling 16ths with slides
+            else if (longSound && o.glide) tags = "lh";     // reese / hoover: longer, held notes
+            else if (longSound) tags += "h";
+            else if (shortSound) tags += "or";              // short knocky bass: offbeat / rolling
             std::vector<std::string> pool;
             if (auto* st = styleTemplates (o.style); st != nullptr && o.style == StyleDonk) pool = *st;
             else for (auto& t : bassTemplates()) if (tags.find (t.tag) != std::string::npos) pool.push_back (t.bar);
@@ -342,7 +362,7 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
             const auto* st = styleTemplates (o.style);
             const bool styled = st != nullptr && o.style != StyleDonk && o.style != StyleWhistle && o.style != StyleCowbell && o.style != StyleTalk;
             auto list = styled ? *st : (stab ? stabTemplates() : chordTemplates());
-            if (! styled && ! stab && o.groove != 5 && o.density < 0.65f) list.resize (6);   // gated chords only when busy / rolling
+            if (! styled && ! stab && o.groove != 5 && density < 0.65f) list.resize (6);   // gated chords only when busy / rolling
             auto slots = makeSlots (list, 7, stab || styled);
             const bool ninth = chance (r, 0.5f);
             for (int b = 0; b < 8; ++b)
@@ -389,6 +409,10 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
                     return std::vector<int> { dd + octave };
                 });
             }
+            // long, ringing sounds phrase legato: notes are held up to the next one
+            if (longSound && o.role == Role::Pluck)
+                for (size_t i = 0; i + 1 < hits.size(); ++i)
+                    hits[i].length = juce::jlimit (1, 4, hits[i + 1].step - hits[i].step);
             // no leaps wider than an octave: fold them back towards the previous note
             for (size_t i = 1; i < hits.size(); ++i)
             {
@@ -408,9 +432,40 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
                 if (isChordTone (d)) continue;
                 if (isChordTone (d - 1)) d -= 1; else if (isChordTone (d + 1)) d += 1;
             }
+            // ---- feeling: a peak, sighs and suspensions ---------------------------------
+            if (n == 7 && hits.size() > 4)
+            {
+                // the phrase peaks in bar 6: its highest note goes above everything before it
+                int before = -99; size_t peak = hits.size(); int peakVal = -99;
+                for (size_t i = 0; i < hits.size(); ++i)
+                {
+                    const int bar = hits[i].step / 16, d = hits[i].degrees.front();
+                    if (bar < 5) before = juce::jmax (before, d);
+                    if (bar == 5 && d > peakVal) { peakVal = d; peak = i; }
+                }
+                if (form == 3 && peak < hits.size() && peakVal <= before && before + 2 <= 11)
+                {
+                    const int c = rootAt (5);
+                    int t = before + 1;
+                    while (((t - c) % n + n) % n != 0 && ((t - c) % n + n) % n != 2 && ((t - c) % n + n) % n != 4) ++t;
+                    hits[peak].degrees.front() = t;
+                    hits[peak].length = juce::jmax (hits[peak].length, 2);
+                }
+                // sighs: on the first note of bars 2, 4 and 6 lean on the note above and fall into place
+                for (size_t i = 0; i + 1 < hits.size(); ++i)
+                {
+                    const int bar = hits[i].step / 16;
+                    if ((bar != 1 && bar != 3 && bar != 5) || (i > 0 && hits[i - 1].step / 16 == bar)) continue;
+                    if (hits[i + 1].step - hits[i].step > 4 || ! chance (r, 0.55f)) continue;
+                    const int target = hits[i].degrees.front();
+                    hits[i].degrees.front() = target + 1;             // tension: the step above
+                    hits[i + 1].degrees.front() = target;             // release
+                    hits[i].accent = true;
+                }
+            }
             if (o.role == Role::Lead)
                 for (size_t i = 0; i + 1 < hits.size(); ++i)
-                    if (hits[i + 1].step - hits[i].step <= 3 && chance (r, 0.25f)) hits[i].slide = true;
+                    if (hits[i + 1].step - hits[i].step <= 3 && chance (r, o.glide ? 0.45f : 0.15f)) hits[i].slide = true;
             break;
         }
 
@@ -418,7 +473,7 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         {
             const auto& cellA = pick (r, arpCells());
             const auto& cellB = pick (r, arpCells());
-            const std::string gate = pickByDensity (r, arpGates(), o.density);
+            const std::string gate = shifted (pickByDensity (r, arpGates(), density));
             int k = 0;
             for (int b = 0; b < 8; ++b)
             {
@@ -442,7 +497,7 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
             for (int sec = 0; sec < 4; ++sec)
             {
                 const int root = rootAt (sec * 2);
-                if (o.density > 0.65f) { hits.push_back ({ sec * 32, 14, { root, root + 4, root + 6, root + 9 } }); hits.push_back ({ sec * 32 + 16, 14, { root, root + 2, root + 6, root + 9 } }); }
+                if (density > 0.65f && ! longSound) { hits.push_back ({ sec * 32, 14, { root, root + 4, root + 6, root + 9 } }); hits.push_back ({ sec * 32 + 16, 14, { root, root + 2, root + 6, root + 9 } }); }
                 else hits.push_back ({ sec * 32, 30, { root, root + 4, root + 6, root + 9 } });
             }
             break;
