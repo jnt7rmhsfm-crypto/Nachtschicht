@@ -21,7 +21,7 @@ public:
         bool  lockNotes = false;
         int   form = 0;        // 0 auto, 1 = 2 bars, 2 = 4 bars, 3 = 8 bars
         float arc = 0.3f;      // tension: thinner first half
-        int   chords = 1;      // shared chord progression (chordNames)
+        int   chords = 0;      // shared chord progression (chordNames)
         int   style = 0;       // ns::Style of the preset (instrument-specific patterns)
         // what the sound does, so the rhythm fits it
         float ring = 0.4f;     // how long a note rings out (s); 2 = sustained

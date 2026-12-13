@@ -133,11 +133,11 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     f ("density", "Dichte", { 0.0f, 1.0f }, 0.45f);
     f ("swing", "Swing", { 0.0f, 0.6f }, 0.12f, "%");
     c ("form", "Form", formNames, 0);
-    c ("chords", "Akkordfolge", chordNames, 1);
+    c ("chords", "Akkordfolge", chordNames, 0);
     c ("trigger", "Start", triggerNames, 1);
     c ("harmony", "Zweite Stimme", harmonyNames, 0);
     f ("arc", "Spannung", { 0.0f, 1.0f }, 0.3f);
-    f ("candy", "Ear Candy", { 0.0f, 1.0f }, 0.4f);
+    f ("candy", "Ear Candy", { 0.0f, 1.0f }, 0.0f);
     b ("lockSound", "Sound sperren", true);
     b ("lockKey", "Tonart sperren", true);
     b ("lockRhythm", "Rhythmus sperren", false);
