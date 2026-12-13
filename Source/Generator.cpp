@@ -327,6 +327,14 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
     }
     if (cands.empty()) return false;
 
+    // curated sounds: no lottery, the dice walks through the hand-picked ideas one after another
+    if (o.families.isNotEmpty())
+    {
+        std::sort (cands.begin(), cands.end(), [] (const Cand& a, const Cand& b) { return a.index < b.index; });
+        const Cand& c = cands[(size_t) (curatedTurn++ % (int) cands.size())];
+        cands = { c };
+    }
+
     // Dichte: prefer sparse or busy riffs
     std::sort (cands.begin(), cands.end(), [] (const Cand& a, const Cand& b) { return a.notes < b.notes; });
     for (size_t k = 0; k < cands.size(); ++k)

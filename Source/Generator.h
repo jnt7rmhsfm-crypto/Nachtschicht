@@ -39,6 +39,7 @@ private:
     std::vector<Hit> build (const Options&, juce::Random&);
     std::array<int, 8> progression {};
     std::vector<int> recentRiffs;
+    int curatedTurn = 0;          // curated sounds: dice walks through their ideas in order
     bool buildFromRiff (const Options&, juce::Random&, std::vector<Hit>&, float density, bool shortSound, bool longSound);
 };
 } // namespace ns
