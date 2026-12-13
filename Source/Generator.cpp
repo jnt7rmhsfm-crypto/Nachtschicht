@@ -310,6 +310,7 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
         {
             if (longSound)  w *= rf.feel == 'l' ? 3.0f : (rf.feel == 's' ? 0.25f : 1.0f);
             if (shortSound) w *= rf.feel == 's' ? 3.0f : (rf.feel == 'l' ? 0.25f : 1.0f);
+            if (rf.feel == 'r') w *= longSound ? 0.6f : 1.8f;          // the reference style: rhythm over melody
         }
         const auto m = riffSteps (rf.motif);
         int cnt = 0;
