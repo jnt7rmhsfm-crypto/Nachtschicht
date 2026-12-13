@@ -112,6 +112,7 @@ void NachtschichtProcessor::loadPreset (int index, bool regenerateIfRoleChanged)
     index = juce::jlimit (0, (int) lib.size() - 1, index);
     const Role before = effectiveRole();
     const int styleBefore = genOptions().style;
+    const auto familiesBefore = genOptions().families;
     const auto& pr = lib[(size_t) index];
 
     for (auto& id : soundParamIds())
@@ -128,7 +129,7 @@ void NachtschichtProcessor::loadPreset (int index, bool regenerateIfRoleChanged)
     presetIndex = index;
 
     // a bass sound needs a bassline, a pad needs chords: re-create the melody when the role changes
-    if (regenerateIfRoleChanged && (effectiveRole() != before || genOptions().style != styleBefore))
+    if (regenerateIfRoleChanged && (effectiveRole() != before || genOptions().style != styleBefore || genOptions().families != familiesBefore))
     {
         auto prev = getPattern();
         setPattern (std::make_shared<Pattern> (generator.generate (genOptions(), nullptr, rng)));
@@ -165,7 +166,7 @@ Generator::Options NachtschichtProcessor::genOptions() const
     o.acid = raw ("reso") > 0.6f && (o.glide || (int) raw ("filterType") == 5);
     const auto& lib = presetLibrary();
     const int pi = getPresetIndex();
-    if (pi >= 0 && pi < (int) lib.size() && lib[(size_t) pi].role == o.role) o.style = lib[(size_t) pi].style;
+    if (pi >= 0 && pi < (int) lib.size() && lib[(size_t) pi].role == o.role) { o.style = lib[(size_t) pi].style; o.families = lib[(size_t) pi].families; }
     return o;
 }
 

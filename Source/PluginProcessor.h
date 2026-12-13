@@ -51,6 +51,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<bool> preview { false };
+    bool expertView = false;     // editor: simple page (default) or every parameter
     std::atomic<double> lastBpm { 124.0 };
     std::atomic<int> uiStep { -1 };
     std::atomic<int> patternVersion { 0 };

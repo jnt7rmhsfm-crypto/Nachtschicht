@@ -25,6 +25,7 @@ struct Note
     bool  accent = false;
     bool  slide = false;
     int   fx = 0;         // ear candy flags, see NoteFx
+    int   chroma = 0;     // extra semitones: chromatic neighbour / leading tone outside the scale
 };
 
 enum NoteFx { fxThrow = 1, fxRatchet = 2, fxDrop = 4, fxOctave = 8, fxGhost = 16 };
@@ -79,7 +80,7 @@ inline int roleBaseNote (Role r)
 inline int notePitch (const Note& n, Role role, int key, int scale, int octave, int transpose)
 {
     int root = key > 6 ? key - 12 : key;   // keep everything in a sensible register
-    return juce::jlimit (0, 127, roleBaseNote (role) + root + octave * 12 + transpose + degreeToSemitone (n.degree, scale));
+    return juce::jlimit (0, 127, roleBaseNote (role) + root + octave * 12 + transpose + degreeToSemitone (n.degree, scale) + n.chroma);
 }
 
 // ----- (de)serialisation into the plugin state --------------------------------
@@ -94,6 +95,7 @@ inline juce::ValueTree patternToTree (const Pattern& p)
         c.setProperty ("d", n.degree, nullptr); c.setProperty ("v", n.velocity, nullptr);
         c.setProperty ("a", n.accent, nullptr); c.setProperty ("g", n.slide, nullptr);
         c.setProperty ("f", n.fx, nullptr);
+        if (n.chroma != 0) c.setProperty ("c", n.chroma, nullptr);
         t.appendChild (c, nullptr);
     }
     return t;
@@ -107,7 +109,7 @@ inline Pattern patternFromTree (const juce::ValueTree& t)
     {
         Note n;
         n.step = c["s"]; n.length = c["l"]; n.degree = c["d"];
-        n.velocity = (float) (double) c["v"]; n.accent = c["a"]; n.slide = c["g"]; n.fx = c.getProperty ("f", 0);
+        n.velocity = (float) (double) c["v"]; n.accent = c["a"]; n.slide = c["g"]; n.fx = c.getProperty ("f", 0); n.chroma = c.getProperty ("c", 0);
         p.notes.push_back (n);
     }
     return p;

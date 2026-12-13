@@ -282,7 +282,10 @@ MainView::MainView (NachtschichtProcessor& p)
       arc (p.apvts, "arc", "Spannung"), candy (p.apvts, "candy", "Ear Candy"),
       patternView (p),
       midiTile ("MIDI ziehen", "8 Takte in den Piano Roll", [&p] { return p.exportMidi(); }),
-      wavTile ("WAV ziehen", "8 Takte als Audio in die Playlist", [&p] { return p.renderWav(); })
+      wavTile ("WAV ziehen", "8 Takte als Audio in die Playlist", [&p] { return p.renderWav(); }),
+      sFilter (p.apvts, "cutoff", "FILTER", true), sDensity (p.apvts, "density", "DICHTE", true), sDrive (p.apvts, "mGrit", "DRUCK", true),
+      sSpace (p.apvts, "mSpace", "RAUM", true), sVolume (p.apvts, "volume", String::fromUTF8 ("LAUTSTÄRKE"), true),
+      sKey (p.apvts, "key", "TONART"), sChords (p.apvts, "chords", "AKKORDE")
 {
     setLookAndFeel (&lnf);
 
@@ -395,16 +398,42 @@ MainView::MainView (NachtschichtProcessor& p)
     }
     showPage (0);
 
+    // --- simple page vs. expert page
+    for (Component* c : std::initializer_list<Component*> { &sFilter, &sDensity, &sDrive, &sSpace, &sVolume, &sKey, &sChords })
+    {
+        addChildComponent (c);
+        simpleOnly.push_back (c);
+    }
+    for (Component* c : std::initializer_list<Component*> { &mutateBtn, &genOn, &lockSound, &lockKey, &lockRhythm, &lockNotes, &key, &scale, &groove, &role,
+                                                             &form, &harmony, &trigger, &density, &swing, &octave, &arc, &candy, &pageBtn[0], &pageBtn[1] })
+        expertOnly.push_back (c);
+    expertBtn.setClickingTogglesState (false);
+    expertBtn.onClick = [this] { proc.expertView = ! proc.expertView; applyMode(); };
+    addAndMakeVisible (expertBtn);
+    applyMode();
+
     rebuildPresetList();
     startTimerHz (30);
 }
 
 MainView::~MainView() { setLookAndFeel (nullptr); }
 
+void MainView::applyMode()
+{
+    const bool ex = proc.expertView;
+    for (auto* c : expertOnly) c->setVisible (ex);
+    for (auto* c : simpleOnly) c->setVisible (! ex);
+    expertBtn.setButtonText (ex ? String::fromUTF8 ("EINFACH") : String::fromUTF8 ("EXPERTE"));
+    expertBtn.setToggleState (ex, dontSendNotification);
+    showPage (page);
+    resized();
+    repaint();
+}
+
 void MainView::showPage (int p)
 {
     page = p;
-    for (auto& l : layout) l.comp->setVisible (l.page == page);
+    for (auto& l : layout) l.comp->setVisible (proc.expertView && l.page == page);
     for (int i = 0; i < 2; ++i) pageBtn[i].setToggleState (i == page, dontSendNotification);
     repaint();
 }
@@ -439,7 +468,7 @@ void MainView::selectPresetInList()
     if (idx >= 0) presetBox.setSelectedItemIndex (idx, dontSendNotification);
     else presetBox.setText (ns::presetLibrary()[(size_t) cur].name, dontSendNotification);
     favBtn.setToggleState (proc.isFavourite (cur), dontSendNotification);
-    repaint (860, 66, 310, 20);
+    repaint();
 }
 
 void MainView::stepPreset (int delta)
@@ -477,6 +506,24 @@ void MainView::paint (Graphics& g)
     g.setColour (col::accent);
     g.fillRect (16, 44, 36, 2);
 
+    const auto& pr = ns::presetLibrary()[(size_t) proc.getPresetIndex()];
+    if (! proc.expertView)
+    {
+        // simple page: what the sound is, the melody, five knobs
+        g.setColour (col::cold);
+        g.setFont (FontOptions (15.0f, Font::bold));
+        g.drawText (pr.name, 20, 64, 400, 22, Justification::centredLeft);
+        g.setColour (col::dim);
+        g.setFont (FontOptions (13.0f));
+        g.drawText (pr.category + (pr.info.isNotEmpty() ? "   |   " + pr.info : String()), 20, 64, 1148, 22, Justification::centredRight);
+        g.setColour (col::panel);
+        g.fillRoundedRectangle (8.0f, 488.0f, (float) getWidth() - 16.0f, 224.0f, 8.0f);
+        g.setColour (col::dim);
+        g.setFont (FontOptions (11.0f, Font::bold));
+        g.drawText (String::fromUTF8 ("Der Sound ist fertig. Diese Regler sind nur zum Feinschliff, Doppelklick setzt zurück."), 20, 494, 1140, 16, Justification::centred);
+        return;
+    }
+
     // generator panel
     g.setColour (col::panel);
     g.fillRoundedRectangle (8.0f, 64.0f, (float) getWidth() - 16.0f, 268.0f, 8.0f);
@@ -486,7 +533,7 @@ void MainView::paint (Graphics& g)
     g.drawText ("SPERREN", 20, 146, 200, 14, Justification::left);
     g.drawText ("8 TAKTE", 440, 70, 200, 14, Justification::left);
     g.drawText ("Rolle: " + ns::roleNames[(int) proc.effectiveRole()].replace ("Auto (Preset)", "Auto")
-                  + "   |   " + ns::presetLibrary()[(size_t) proc.getPresetIndex()].category,
+                  + "   |   " + pr.category,
                 868, 70, 300, 14, Justification::right);
 
     // sound sections
@@ -502,13 +549,29 @@ void MainView::paint (Graphics& g)
 
 void MainView::resized()
 {
-    category.setBounds (300, 14, 150, 28);
-    presetBox.setBounds (456, 14, 250, 28);
-    prevBtn.setBounds (710, 14, 28, 28);
-    nextBtn.setBounds (742, 14, 28, 28);
-    favBtn.setBounds (774, 14, 44, 28);
-    randBtn.setBounds (822, 14, 64, 28);
-    search.setBounds (892, 14, 276, 28);
+    category.setBounds (290, 14, 170, 28);
+    presetBox.setBounds (466, 14, 250, 28);
+    prevBtn.setBounds (720, 14, 28, 28);
+    nextBtn.setBounds (752, 14, 28, 28);
+    favBtn.setBounds (784, 14, 44, 28);
+    randBtn.setBounds (832, 14, 64, 28);
+    search.setBounds (902, 14, 150, 28);
+    expertBtn.setBounds (1060, 14, 108, 28);
+
+    if (! proc.expertView)
+    {
+        previewBtn.setBounds (20, 96, 140, 60);
+        diceBtn.setBounds (170, 96, 240, 60);
+        undoBtn.setBounds (420, 96, 80, 60);
+        sKey.setBounds (530, 100, 120, 50);
+        sChords.setBounds (660, 100, 190, 50);
+        midiTile.setBounds (866, 100, 146, 52);
+        wavTile.setBounds (1022, 100, 146, 52);
+        patternView.setBounds (20, 172, 1148, 300);
+        int x = 115;
+        for (auto* k : { &sFilter, &sDensity, &sDrive, &sSpace, &sVolume }) { k->setBounds (x + 15, 516, 160, 186); x += 190; }
+        return;
+    }
 
     previewBtn.setBounds (20, 88, 110, 52);
     diceBtn.setBounds (136, 88, 140, 52);

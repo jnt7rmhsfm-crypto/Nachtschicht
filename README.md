@@ -50,3 +50,20 @@ Gebaut mit [JUCE](https://juce.com) (AGPLv3 / kommerziell).
 - **Dichte** geht von simpel bis komplex.
 - Neue Klänge: Supersaw, FM, Sync, Wavefolder, Ladder-, Acid- und Vintage-Filter, Pitch-Hüllkurve, Analog Drift, LFO 2, Mod-Matrix, Gate, Vintage-Chorus, Tape-Delay (Seite **MODULATION & FX**).
 - 749 Presets, darunter Percussion mit eigenem Groove sowie Rhodes, Hammond Rotor, Clav, Funk-Gitarren, Disco Strings, Sax- und Trompeten-Stabs, Juno-Chords, Donk, Talkbox, Vocoder und Pfeife, jeweils mit eigenen, passenden Patterns.
+
+## v3: einfach und kuratiert
+
+- Startseite "Einfach": Preset wählen, PLAY, WÜRFELN, Tonart, Akkorde und fünf Regler (Filter, Dichte, Druck, Raum, Lautstärke). Alle Parameter gibt es über den Knopf "EXPERTE".
+- 38 kuratierte Tech-House-Sounds (Bass, Hooks, Stabs & Keys, Leads & Vocals, Flächen & FX), gebaut nach den Referenz-Tracks. Sie haben einen dunklen Cutoff, sind fast mono und haben Sidechain.
+- Jeder kuratierte Sound würfelt nur aus den Riff-Familien, die zu ihm passen:
+  - rollend mit Halbton
+  - fallend
+  - wandernd
+  - Sub mit Oktav-Lauf
+  - kriechend
+  - Frage/Antwort
+  - 16tel-Rolle
+  - Offbeat mit Leitton
+  - 8tel-Stabs
+- Chromatische Töne in Riffs: `h` ist der Halbton über dem Grundton, `k` der Leitton darunter.
+- Die mechanischen Varianten sind entfernt. Die übrigen Grundsounds liegen unter "Extras".

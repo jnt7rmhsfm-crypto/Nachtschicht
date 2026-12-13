@@ -98,6 +98,7 @@ private:
     void rebuildPresetList();
     void selectPresetInList();
     void stepPreset (int delta);
+    void applyMode();
 
     NachtschichtProcessor& proc;
     LookAndFeel lnf;
@@ -128,6 +129,12 @@ private:
     juce::TextButton pageBtn[2];
     int page = 0;
     void showPage (int p);
+
+    // simple page: the few controls you actually need
+    Knob sFilter, sDensity, sDrive, sSpace, sVolume;
+    Choice sKey, sChords;
+    juce::TextButton expertBtn;
+    std::vector<juce::Component*> expertOnly, simpleOnly;
 
     int lastVersion = -1;
 };

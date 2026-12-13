@@ -160,46 +160,111 @@ std::vector<Arche> archetypes()
     };
 }
 
-float get (const V& v, const char* id, float def) { auto it = v.find (id); return it != v.end() ? it->second : def; }
+// =============================================================================
+// Curated "Tech House" sounds: finished sounds modelled on the reference tracks
+// (TOBEHONEST, Franky Rizardo, Cloonee, Prospa, PAWSA). Dark cutoff, almost mono,
+// sidechain on, and each one only plays the riff families that suit it.
+struct Cur { const char* name; const char* cat; Role role; const char* base; V v; const char* fam; const char* info; int style = 0; };
 
-struct Variation { const char* name; std::function<void (V&, Role)> apply; };
-
-std::vector<Variation> variations (Role role)
+const V& archetypeValues (const char* name)
 {
-    auto mul = [] (V& v, const char* id, float def, float m, float lo, float hi) { v[id] = juce::jlimit (lo, hi, get (v, id, def) * m); };
-    auto add = [] (V& v, const char* id, float def, float a, float lo, float hi) { v[id] = juce::jlimit (lo, hi, get (v, id, def) + a); };
+    static std::map<juce::String, V> m = []
+    {
+        std::map<juce::String, V> out;
+        for (auto& a : archetypes()) out[a.name] = a.v;
+        return out;
+    }();
+    static const V none;
+    auto it = m.find (name);
+    return it != m.end() ? it->second : none;
+}
 
-    // every variation is a clearly different character, not just a small tweak
-    auto isBasicWave = [] (const V& v) { const int w = (int) get (v, "osc1Wave", 0); return w <= 2; };
-    std::vector<Variation> list;
-    list.push_back ({ "Dark", [=] (V& v, Role r) {
-        mul (v, "cutoff", 1800, 0.4f, 40, 20000); add (v, "reso", 0.25f, 0.12f, 0, 0.9f);
-        v["filterType"] = 6; add (v, "reverbMix", 0.15f, 0.15f, 0, 1); v["drift"] = 0.35f;
-        if (r != Role::Bass) { v["delayMode"] = 1; add (v, "delayMix", 0.15f, 0.1f, 0, 1); } else add (v, "subLevel", 0.3f, 0.25f, 0, 1); } });
-    list.push_back ({ "Grit", [=] (V& v, Role) {
-        add (v, "drive", 0.15f, 0.45f, 0, 1); add (v, "sat", 0.1f, 0.35f, 0, 1); add (v, "crush", 0, 0.1f, 0, 1);
-        v["filterType"] = 4; add (v, "reso", 0.25f, 0.15f, 0, 0.9f);
-        if (isBasicWave (v)) { v["osc1Wave"] = 10; v["shape"] = 0.45f; } } });
-    if (role == Role::Bass)
-    {
-        list.push_back ({ "Deep",  [=] (V& v, Role) { v["osc1Wave"] = 4; v["oscMix"] = 0.25f; add (v, "subLevel", 0.3f, 0.35f, 0, 1); mul (v, "cutoff", 1800, 0.7f, 40, 20000); v["reso"] = 0.1f; v["pEnvAmt"] = 3; v["pEnvDecay"] = 0.03f; } });
-        list.push_back ({ "Tight", [=] (V& v, Role) { mul (v, "aD", 0.4f, 0.45f, 0.01f, 5); mul (v, "fD", 0.35f, 0.45f, 0.01f, 5); mul (v, "aR", 0.2f, 0.4f, 0.01f, 5); v["aS"] = 0; v["pEnvAmt"] = 6; v["pEnvDecay"] = 0.02f; add (v, "envAmt", 0.35f, 0.2f, -1, 1); v["polyMode"] = 1; } });
-        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.7f; v["lfo2Target"] = 0; v["lfo2Rate"] = 6; v["lfo2Depth"] = 0.25f; add (v, "sat", 0.1f, 0.15f, 0, 1); } });
-        list.push_back ({ "Acid",  [=] (V& v, Role) { v["filterType"] = 5; v["reso"] = 0.8f; v["envAmt"] = 0.7f; v["fD"] = 0.18f; v["fS"] = 0; v["polyMode"] = 2; v["glide"] = 0.06f; v["accent"] = 0.9f; if (isBasicWave (v)) v["osc1Wave"] = 0; v["delayMode"] = 1; v["delayMix"] = 0.1f; } });
-    }
-    else
-    {
-        list.push_back ({ "Wide",  [=] (V& v, Role) { if ((int) get (v, "osc1Wave", 0) == 0) v["osc1Wave"] = 7; v["unison"] = 7; add (v, "uniDetune", 0.25f, 0.2f, 0, 1); v["width"] = 1.7f; v["chorusMode"] = 1; add (v, "chorus", 0, 0.45f, 0, 1); add (v, "reverbMix", 0.15f, 0.1f, 0, 1); } });
-        list.push_back ({ "Dub",   [=] (V& v, Role) { v["delayMode"] = 1; v["delayMix"] = juce::jmax (0.4f, get (v, "delayMix", 0.15f)); v["delayFb"] = 0.62f; v["delayTime"] = 5; add (v, "reverbMix", 0.15f, 0.25f, 0, 1); mul (v, "cutoff", 1800, 0.65f, 40, 20000);
-                                                     v["lfo2Target"] = 0; v["lfo2Rate"] = 11; v["lfo2Depth"] = 0.35f; } });
-        list.push_back ({ "Pump",  [=] (V& v, Role) { v["pump"] = 0.8f; v["gate"] = 0.6f; v["gatePattern"] = 0; add (v, "sat", 0.1f, 0.15f, 0, 1); } });
-        if (role == Role::Pad || role == Role::FX)
-            list.push_back ({ "Motion", [=] (V& v, Role) { v["lfo2Target"] = 0; v["lfo2Rate"] = 6; v["lfo2Shape"] = 1; v["lfo2Depth"] = 0.4f; v["gate"] = 0.5f; v["gatePattern"] = 2; v["delayMode"] = 1; add (v, "delayMix", 0.15f, 0.15f, 0, 1); } });
-        else
-        list.push_back ({ "Tight", [=] (V& v, Role) { v["aD"] = juce::jlimit (0.06f, 5.0f, get (v, "aD", 0.4f) * 0.6f); mul (v, "fD", 0.35f, 0.5f, 0.02f, 5); mul (v, "aR", 0.2f, 0.5f, 0.02f, 5); mul (v, "aS", 0.7f, 0.3f, 0, 1); v["aA"] = 0.002f;
-                                                     add (v, "envAmt", 0.35f, 0.25f, -1, 1); v["pEnvAmt"] = 4; v["pEnvDecay"] = 0.015f; mul (v, "reverbMix", 0.15f, 0.5f, 0, 1); } });
-    }
-    return list;
+std::vector<Cur> curatedList()
+{
+    const V bassFx { {"delayMix",0},{"reverbMix",0},{"chorus",0} };
+    return {
+        // ---------------- Bass ----------------
+        { "Careless Roller", "Bass", Role::Bass, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"osc2Semi",-12},{"oscMix",0.3f},{"subLevel",0.45f},{"filterType",4},{"cutoff",360},{"reso",0.35f},{"envAmt",0.5f},{"fD",0.13f},{"fS",0.05f},{"aD",0.18f},{"aS",0.35f},{"aR",0.05f},{"drive",0.3f},{"sat",0.25f},{"polyMode",1},{"glide",0.02f},{"pump",0.15f},{"width",0.2f},{"drift",0.2f} },
+          "r", "Rollende 16tel mit dem dunklen Halbton, wie Too Cool To Be Careless" },
+        { "Careless Sub", "Bass", Role::Bass, nullptr, { {"osc1Wave",4},{"osc2Wave",3},{"oscMix",0.25f},{"subLevel",0.3f},{"cutoff",700},{"reso",0.1f},{"envAmt",0.2f},{"fD",0.1f},{"aD",0.2f},{"aS",0.5f},{"aR",0.05f},{"sat",0.3f},{"polyMode",1},{"pump",0.15f},{"width",0} },
+          "rz", "Runder Sub, rollend oder offbeat, für dichte Drums" },
+        { "Good Girl Rubber", "Bass", Role::Bass, nullptr, { {"osc1Wave",2},{"pulseWidth",0.35f},{"osc2Wave",0},{"osc2Semi",-12},{"oscMix",0.35f},{"subLevel",0.4f},{"cutoff",450},{"reso",0.45f},{"envAmt",0.55f},{"fD",0.12f},{"fS",0},{"aD",0.2f},{"aS",0.3f},{"aR",0.05f},{"pEnvAmt",2},{"pEnvDecay",0.08f},{"drive",0.35f},{"polyMode",1},{"glide",0.04f},{"pump",0.2f},{"width",0.2f} },
+          "f", "Gummi-Bass, jede Figur fällt zurück auf den Grundton, wie Good Girl" },
+        { "Talking Drop", "Bass", Role::Bass, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"osc2Semi",-12},{"formant",0.5f},{"vowel",0.35f},{"cutoff",1200},{"reso",0.2f},{"envAmt",0.3f},{"fD",0.15f},{"aD",0.22f},{"aS",0.3f},{"aR",0.05f},{"pEnvAmt",3},{"pEnvDecay",0.06f},{"subLevel",0.45f},{"polyMode",1},{"sat",0.25f},{"width",0.2f} },
+          "fr", "Sprechender Bass mit Pitch-Fall" },
+        { "Walking Organ Bass", "Bass", Role::Bass, nullptr, { {"osc1Wave",5},{"osc2Wave",4},{"oscMix",0.35f},{"subLevel",0.3f},{"filterType",1},{"cutoff",1300},{"reso",0.1f},{"envAmt",0.25f},{"fD",0.15f},{"aD",0.25f},{"aS",0.55f},{"aR",0.06f},{"sat",0.2f},{"polyMode",1},{"width",0.2f} },
+          "w", "Wandernde Orgel-Bassline, wie Dont You Want My Love" },
+        { "Walking Analog", "Bass", Role::Bass, nullptr, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",6},{"oscMix",0.5f},{"subLevel",0.35f},{"filterType",6},{"cutoff",520},{"reso",0.3f},{"envAmt",0.45f},{"fD",0.2f},{"fS",0.1f},{"aD",0.3f},{"aS",0.55f},{"aR",0.07f},{"drift",0.35f},{"polyMode",1},{"glide",0.02f},{"width",0.2f} },
+          "w", "Warmer Analog-Bass, der durch die Tonart läuft" },
+        { "Worldwide Sub", "Bass", Role::Bass, nullptr, { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.12f},{"subLevel",0.3f},{"cutoff",900},{"envAmt",0},{"aA",0.003f},{"aD",0.5f},{"aS",0.9f},{"aR",0.08f},{"sat",0.3f},{"polyMode",2},{"glide",0.05f},{"pump",0.25f},{"width",0} },
+          "s", "Gehaltener Sub mit Oktav-Lauf am Phrasenende, wie Worldwide" },
+        { "Worldwide Growl", "Bass", Role::Bass, nullptr, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",18},{"oscMix",0.5f},{"subLevel",0.45f},{"filterType",4},{"cutoff",300},{"reso",0.3f},{"envAmt",0.2f},{"fD",0.4f},{"aS",0.85f},{"aR",0.1f},{"drive",0.35f},{"sat",0.2f},{"polyMode",2},{"glide",0.05f},{"lfoTarget",0},{"lfoRate",6},{"lfoDepth",0.12f},{"pump",0.25f},{"width",0.3f} },
+          "s", "Langer, knurrender Bass mit Oktav-Läufen" },
+        { "Free Mind Crawl", "Bass", Role::Bass, nullptr, { {"osc1Wave",4},{"osc2Wave",0},{"oscMix",0.2f},{"subLevel",0.4f},{"cutoff",260},{"reso",0.25f},{"envAmt",0.35f},{"fD",0.1f},{"aD",0.18f},{"aS",0.55f},{"aR",0.05f},{"sat",0.35f},{"drive",0.2f},{"polyMode",1},{"pump",0.2f},{"width",0} },
+          "c", "Tiefer Sub, der einen Halbton hochkriecht, wie Free Your Mind" },
+        { "Phrygian Grit", "Bass", Role::Bass, nullptr, { {"osc1Wave",10},{"shape",0.4f},{"osc2Wave",4},{"osc2Semi",-12},{"oscMix",0.35f},{"subLevel",0.4f},{"filterType",4},{"cutoff",420},{"reso",0.35f},{"envAmt",0.45f},{"fD",0.12f},{"aD",0.2f},{"aS",0.4f},{"aR",0.05f},{"drive",0.4f},{"sat",0.3f},{"polyMode",1},{"width",0.2f} },
+          "cr", "Kratziger Mittenbass mit düsterem Halbton" },
+        { "Help Roller", "Bass", Role::Bass, "Help Bass", { {"width",0.2f} },
+          "zr", "Offbeat-Bass mit Drive, wie Help" },
+        { "Faith Sub", "Bass", Role::Bass, nullptr, { {"osc1Wave",4},{"osc2Wave",0},{"oscMix",0.2f},{"subLevel",0.3f},{"cutoff",500},{"reso",0.15f},{"envAmt",0.15f},{"aA",0.003f},{"aD",0.4f},{"aS",0.85f},{"aR",0.08f},{"sat",0.3f},{"polyMode",2},{"glide",0.04f},{"pump",0.2f},{"width",0} },
+          "sz", "Gehaltener Sub, der am Taktende wechselt, wie Faith" },
+
+        // ---------------- Hooks ----------------
+        { "Careless Pluck", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",2},{"pulseWidth",0.3f},{"osc2Wave",0},{"osc2Semi",12},{"oscMix",0.2f},{"cutoff",650},{"reso",0.35f},{"envAmt",0.6f},{"fD",0.11f},{"fS",0},{"aD",0.22f},{"aS",0},{"aR",0.12f},{"delayMix",0.2f},{"delayMode",1},{"delayTime",5},{"delayFb",0.35f},{"reverbMix",0.15f},{"pump",0.45f},{"width",0.6f},{"subLevel",0} },
+          "oz", "Ein Ton auf dem Offbeat, mit Leitton, wie Too Cool To Be Careless" },
+        { "Help Pluck", "Hooks", Role::Pluck, "Help Pluck", { {"pump",0.4f},{"width",0.7f} },
+          "zo", "Das letzte 16tel jeder Zählzeit, wie Help" },
+        { "Free Mind Hook", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",1},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.3f},{"filterType",1},{"cutoff",1100},{"reso",0.2f},{"envAmt",0.45f},{"fD",0.2f},{"fS",0.05f},{"aD",0.35f},{"aS",0},{"aR",0.2f},{"delayMix",0.18f},{"delayMode",1},{"delayTime",5},{"reverbMix",0.2f},{"pump",0.4f},{"width",0.7f},{"subLevel",0} },
+          "q", "Frage und Antwort: 4 Takte stur, 4 Takte fallend, wie Free Your Mind" },
+        { "Night Organ Hook", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",5},{"osc2Wave",4},{"oscMix",0.3f},{"filterType",1},{"cutoff",1500},{"envAmt",0.3f},{"fD",0.12f},{"aD",0.4f},{"aS",0},{"aR",0.12f},{"reverbMix",0.2f},{"delayMix",0.15f},{"pump",0.4f},{"width",0.6f},{"subLevel",0},{"sat",0.3f} },
+          "qo", "Kurze Orgel, Frage-Antwort oder Offbeat" },
+        { "Worldwide Roll", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"oscMix",0.3f},{"cutoff",700},{"reso",0.4f},{"envAmt",0.55f},{"fD",0.08f},{"fS",0},{"aD",0.12f},{"aS",0},{"aR",0.05f},{"delayMix",0.12f},{"delayTime",3},{"reverbMix",0.1f},{"pump",0.5f},{"width",0.5f},{"subLevel",0} },
+          "g", "Durchlaufende 16tel mit Doppelschlag, wie Worldwide" },
+        { "Rubber Roll", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",2},{"pulseWidth",0.25f},{"oscMix",0},{"cutoff",450},{"reso",0.55f},{"envAmt",0.7f},{"fD",0.09f},{"fS",0},{"aD",0.15f},{"aS",0},{"sat",0.2f},{"delayMix",0.1f},{"reverbMix",0.1f},{"pump",0.45f},{"width",0.5f},{"subLevel",0} },
+          "go", "Gummiartiger Pluck für rollende Figuren" },
+        { "Muted Mallet", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.3f},{"filterType",1},{"cutoff",1400},{"envAmt",0.3f},{"fD",0.08f},{"aD",0.18f},{"aS",0},{"aR",0.1f},{"pEnvAmt",1},{"pEnvDecay",0.01f},{"reverbMix",0.2f},{"delayMix",0.2f},{"delayMode",1},{"pump",0.35f},{"width",0.6f},{"subLevel",0} },
+          "oq", "Gedämpftes Holz-Pluck, sparsam" },
+        { "Faith Doublet", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",8},{"cutoff",800},{"reso",0.3f},{"envAmt",0.5f},{"fD",0.1f},{"fS",0},{"aD",0.2f},{"aS",0},{"delayMix",0.15f},{"reverbMix",0.15f},{"pump",0.45f},{"width",0.6f},{"subLevel",0} },
+          "z", "Doppelschläge auf 3 und 4, wie Faith" },
+        { "Vox Chop Hook", "Hooks", Role::Pluck, "Vox Chop Pluck", { {"pump",0.4f},{"width",0.6f},{"cutoff",3200} },
+          "zg", "Gehackte Vocal-Silben" },
+        { "Leading Tone Pluck", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",9},{"shape",0.35f},{"oscMix",0},{"cutoff",900},{"reso",0.3f},{"envAmt",0.5f},{"fD",0.1f},{"fS",0},{"aD",0.2f},{"aS",0},{"delayMix",0.2f},{"delayMode",1},{"reverbMix",0.15f},{"pump",0.45f},{"width",0.6f},{"subLevel",0} },
+          "o", "Sync-Pluck mit Spannungston vor dem Grundton" },
+
+        // ---------------- Stabs & Keys ----------------
+        { "Dont You Organ", "Stabs & Keys", Role::Stabs, nullptr, { {"osc1Wave",5},{"osc2Wave",5},{"osc2Semi",12},{"oscMix",0.25f},{"filterType",1},{"cutoff",2200},{"envAmt",0.15f},{"aD",0.3f},{"aS",0.35f},{"aR",0.1f},{"chorus",0.15f},{"chorusMode",1},{"sat",0.2f},{"reverbMix",0.18f},{"delayMix",0.1f},{"pump",0.35f},{"width",0.7f},{"subLevel",0} },
+          "d", "Orgel-Stabs auf den 8teln, wie Dont You Want My Love" },
+        { "Night Piano Stab", "Stabs & Keys", Role::Stabs, nullptr, { {"osc1Wave",3},{"osc2Wave",1},{"osc2Semi",12},{"oscMix",0.2f},{"cutoff",2200},{"envAmt",0.35f},{"fD",0.25f},{"aD",0.6f},{"aS",0},{"aR",0.2f},{"keyTrack",0.5f},{"reverbMix",0.2f},{"delayMix",0.1f},{"pump",0.35f},{"width",0.7f},{"subLevel",0} },
+          "d0", "House-Piano, kurze Akkorde" },
+        { "Deep Dub Stab", "Stabs & Keys", Role::Stabs, "Dub Chord Stab", { {"cutoff",750},{"width",0.8f},{"pump",0.35f} },
+          "0d", "Dunkler Akkord-Stab mit Echo" },
+        { "Minor Seven Stab", "Stabs & Keys", Role::Stabs, "Deep House Stab", { {"cutoff",950},{"pump",0.35f},{"width",0.7f} },
+          "0", "Klassischer Moll-Septakkord-Stab" },
+        { "Help Stab", "Stabs & Keys", Role::Stabs, "Help Stab", { {"width",0.7f} },
+          "0d", "Orgel-Stab im Stil von Help" },
+        { "Rhodes Night", "Stabs & Keys", Role::Chords, "Rhodes Classic", { {"chorus",0.25f},{"width",0.8f},{"pump",0.25f},{"cutoff",2600} },
+          "", "Weiches E-Piano, spielt typische Rhodes-Rhythmen", StyleRhodes },
+        { "Pump Chords", "Stabs & Keys", Role::Chords, "Night Drive Chords", { {"unison",3},{"cutoff",900},{"pump",0.55f},{"width",0.8f} },
+          "0", "Gepumpte Akkorde für den Break" },
+        { "Warm Chord Memory", "Stabs & Keys", Role::Chords, "Vintage Chord Mem", { {"width",0.8f},{"pump",0.3f} },
+          "0", "Analoge Akkorde mit Chorus" },
+
+        // ---------------- Leads & Vocals ----------------
+        { "Free Mind Lead", "Leads & Vocals", Role::Lead, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"oscMix",0.35f},{"filterType",6},{"cutoff",1000},{"reso",0.2f},{"envAmt",0.35f},{"fA",0.02f},{"fD",0.3f},{"fS",0.3f},{"aA",0.01f},{"aS",0.8f},{"aR",0.15f},{"polyMode",2},{"glide",0.05f},{"drift",0.3f},{"delayMix",0.2f},{"delayMode",1},{"reverbMix",0.2f},{"pump",0.3f},{"width",0.7f},{"subLevel",0} },
+          "q", "Gesangliche Linie: Frage, dann fallende Antwort" },
+        { "Dark Saw Lead", "Leads & Vocals", Role::Lead, "Dark Lead", { {"cutoff",950},{"width",0.7f},{"pump",0.3f} },
+          "qz", "Dunkle Säge, gehaltene Töne" },
+        { "Vox Hook", "Leads & Vocals", Role::Lead, "Vox Ee Lead", { {"cutoff",3500},{"width",0.7f},{"pump",0.3f} },
+          "q", "Vokal-Synth wie eine Gesangsmelodie" },
+        { "Night Whistle", "Leads & Vocals", Role::Lead, "Whistle", { {"width",0.7f},{"pump",0.2f} },
+          "q", "Pfeifen mit Glide" },
+
+        // ---------------- Pads & FX ----------------
+        { "Dark Pad", "Flächen & FX", Role::Pad, "Dark Pad", { {"pump",0.35f},{"width",1.0f} }, "", "Dunkle Fläche für Breaks" },
+        { "Night Strings", "Flächen & FX", Role::Pad, "Strings Night", { {"pump",0.3f},{"width",1.0f},{"cutoff",1600} }, "", "Streicher, gefiltert" },
+        { "Noise Riser", "Flächen & FX", Role::FX, "Noise Riser", {}, "", "Rauschen, das sich aufbaut" },
+        { "Impact Drop", "Flächen & FX", Role::FX, "Impact Drop", {}, "", "Einschlag für den Drop" },
+    };
 }
 } // namespace
 
@@ -208,15 +273,29 @@ const std::vector<Preset>& presetLibrary()
     static const std::vector<Preset> lib = []
     {
         std::vector<Preset> out;
+        // 1) the curated sounds, listed first
+        for (auto& c : curatedList())
+        {
+            Preset p;
+            p.name = c.name; p.category = c.cat; p.role = c.role; p.style = c.style;
+            p.families = c.fam; p.info = juce::String::fromUTF8 (c.info); p.curated = true;
+            if (c.base != nullptr) p.values = archetypeValues (c.base);
+            if (c.role == Role::Bass) for (auto id : { "delayMix", "reverbMix", "chorus" }) p.values[id] = 0.0f;
+            for (auto& [k, v] : c.v) p.values[k] = v;
+            if (c.role == Role::Bass)
+            {   // soft edges for dense 16th basslines: no filter tick on every retrigger
+                if (! p.values.count ("fA")) p.values["fA"] = 0.006f;
+                if (! p.values.count ("aA")) p.values["aA"] = 0.003f;
+            }
+            out.push_back (p);
+        }
+        // 2) the rest of the factory sounds as extras (no mechanical variations: quality over quantity)
         for (auto& a : archetypes())
         {
-            out.push_back ({ a.name, a.cat, a.role, a.v, a.style });
-            for (auto& var : variations (a.role))
-            {
-                Preset p { juce::String (a.name) + " " + var.name, a.cat, a.role, a.v, a.style };
-                var.apply (p.values, a.role);
-                out.push_back (p);
-            }
+            if (juce::String (a.cat) == "Help-Vibe") continue;          // they live on as curated sounds
+            Preset p; p.name = a.name; p.category = "Extras: " + juce::String::fromUTF8 (a.cat); p.role = a.role; p.values = a.v; p.style = a.style;
+            for (auto& q : out) if (q.name == p.name) p.name << " (Extra)";
+            out.push_back (p);
         }
         // level-match all presets
         const auto& trims = presetTrims();

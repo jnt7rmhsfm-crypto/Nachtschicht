@@ -13,6 +13,7 @@ namespace ns
     Bass, stabs and chords are written relative to the chord of each bar; plucks and leads
     use absolute minor-pentatonic degrees, so they sit over every progression.
     Characters: 0-9 degrees, T = 10, E = 11, a-g = 1..7 degrees below, x = chord hit,
+    h = half step above the root, k = leading tone (half step below the root),
     - = hold, . = rest, | is only a visual bar separator. */
 struct Riff
 {
@@ -21,6 +22,7 @@ struct Riff
     const char* motif;
     const char* variant;
     const char* answer;
+    char family = 0;   // curated presets pick riffs by family (see riffFamily)
 };
 
 inline const std::vector<Riff>& riffLibrary()
@@ -100,6 +102,53 @@ inline const std::vector<Riff>& riffLibrary()
         { 'S', 'n', "......x.......x.|......x...x...x.", "......x.......x.|...x..x...x...x.", "......x.......x.|......x.x.x.x.x." },
         { 'S', 'n', "...x.....x......", "...x.....x..x...", "...x.....x.x..x." },
 
+        // ================================================================ curated families (reference tracks 2)
+        // r: rolling 16th bass with the half step above the root (h)            - "Too Cool To Be Careless"
+        { 'B', 'a', "0000h0..00..00.0", "0000h0..00..33.3", "0000h0..00..44.4", 'r' },
+        { 'B', 'a', "..00h0..0.00..00", "..00h0..0.00..77", "..00h0..0.00.h.k", 'r' },
+        { 'B', 's', "..0h..0...0h..0.", "..0h..0...0h..7.", "..0h..0...4.3.h.", 'r' },
+        { 'B', 'a', "00h000..00.000..|00h000..00.033.3", "00h000..00.000..|00h000..00.044.4", "00h000..00.000..|00h0..h0..0.k.0.", 'r' },
+        // f: falling figures, each one drops back to the root                   - "Good Girl"
+        { 'B', 's', "....3.20....3.20", "....3.20....4.32", "....3.20..0.a.0.", 'f' },
+        { 'B', 's', "0.3.20..0.3.20..", "0.3.20..0.4.32..", "0.3.20..7.4.20..", 'f' },
+        { 'B', 'n', "3-20....3-20..0.|3-20....4-30....", "3-20....3-20..0.|4-32....3-20....", "3-20....3-20..0.|3-20..a-0-......", 'f' },
+        // w: walking, chromatic-feeling line between root, fifth below and flat sixth - "Dont You Want My Love"
+        { 'B', 'n', "..00..b0000aa.c.|..cc.ccbc.bc0002", "..00..b0000aa.c.|..cc.ccbc.bc22.4", "..00..b0000aa.c.|..cc.c.b..a.0---", 'w' },
+        { 'B', 'n', "0..0..a.0..0.b.c|0..0..a.0..2.0..", "0..0..a.0..0.b.c|0..0..a.0..4.2..", "0..0..a.0..0.b.c|0..0..a.c.b.a.0.", 'w' },
+        { 'B', 's', "..0.0.a...0.0.b.", "..0.0.a...0.2.0.", "..0.0.a...c.b.a.", 'w' },
+        // s: held sub, a run in the octave at the end of the phrase              - "Worldwide"
+        { 'B', 'l', "0---------------|0-----------7-9-", "0---------------|0-------7-8-9-8-", "0---------------|0-----..4-3-2-0-", 's' },
+        { 'B', 'l', "0-------0-------|0-------0---7-7-", "0-------0-------|0-------0-7-9-7-", "0-------0-------|0---..4-3-2-a-0-", 's' },
+        { 'B', 'l', "..0-----------0-|..0-------7-9-7-", "..0-----------0-|..0-------9-T-9-", "..0-----------0-|..0-------4-2-0-", 's' },
+        // c: deep sub crawling up a half step and back                           - "Free Your Mind"
+        { 'B', 'a', "0h.h0h21hh21hh..|00..00.000..0000", "0h.h0h21hh21hh..|00..00.000..7777", "0h.h0h21hh21hh..|00..00.0..h.1.h.", 'c' },
+        { 'B', 'a', "0h..0h..0h..0h21|0...0...0...0.00", "0h..0h..0h..0h21|0...0...0...7.77", "0h..0h..0h..0h21|0...0...h.1.2.h.", 'c' },
+        { 'B', 's', "0.h.0...0.h.0.1.", "0.h.0...0.h.0.2.", "0.h.0...0.h.1.h.", 'c' },
+
+        // q: question and answer over 8 bars: stubborn figure with a jump, then a falling answer - "Free Your Mind"
+        { 'P', 'n', "....4.4.47.7....|....4.4.47.7....", "4-..3-..2-..1---|................", "4-..3-..2-..1---|0---------------", 'q' },
+        { 'P', 'n', "..0..3....0..3..|..0..3....4.....", "..4..3....2..1..|..1.............", "..4..3....2..1..|..0-------......", 'q' },
+        { 'P', 'n', "...7...7...4...7|...7...7...4....", "...6...4...3...2|...k............", "...6...4...3...2|...0------------", 'q' },
+        { 'P', 's', "0.0...0.0...3...|0.0...0.0...4...", "4.4...3.3...2...|1...............", "4.4...3.3...2...|0---............", 'q' },
+        // g: rolling 16th figure with a doublet                                  - "Worldwide"
+        { 'P', 's', "0020.44..4...44.", "0020.44..4...22.", "0020.44..2.1.0..", 'g' },
+        { 'P', 's', "4.44.4.44.4.4.47", "4.44.4.44.4.4.43", "4.44.4.44.2.1.0.", 'g' },
+        { 'P', 's', "0.0.2.0..44.....|0.0.2.0..44..2..", "0.0.2.0..44.....|0.0.2.0..66..4..", "0.0.2.0..44.....|0.0.2.0..2.1.0..", 'g' },
+        // o: one note on the offbeat, with a leading tone (k) into the root      - "Too Cool", "Help"
+        { 'P', 'r', "..0...0...0...k0", "..0...0...2...k0", "..0...0...k...0.", 'o' },
+        { 'P', 'r', "...4...4...4...3", "...4...4...6...4", "...4...3...2..k0", 'o' },
+        { 'P', 'r', "..0.....0...k0..|..0.....0.......", "..0.....0...k0..|..2.....0.......", "..0.....0...k0..|..k.....0-......", 'o' },
+
+        // leads: question and answer with held notes
+        { 'L', 'l', "....4---47------|................", "4---3---2---1---|................", "4---3---2---1---|0---------------", 'q' },
+        { 'L', 'n', "..0-..3-......7-|..7-..4---------", "..4-..3-..2-..1-|..k-------------", "..4-..3-..2-..1-|..0-------------", 'q' },
+        { 'L', 'l', "...4---....4----|...7------------", "...4---....3----|...2---1--------", "...4---....3----|...2---0--------", 'q' },
+
+        // d: organ / piano stabs on the eighths                                   - "Dont You Want My Love"
+        { 'S', 'n', "x.x.....x.x.....", "x.x.....x.x...x.", "x.x.....x.x.x.x.", 'd' },
+        { 'S', 'n', "x-x-....x-......|x-x-....x-..x...", "x-x-....x-......|x-x-....x-x-x-..", "x-x-....x-......|x-x-..x-..x-x-x-", 'd' },
+        { 'S', 's', "..x...x...x.x...", "..x...x...x.x.x.", "..x...x..xx.x.x.", 'd' },
+
         // ---------------------------------------------------------------- chords
         { 'C', 'n', "x-----..x-----..", "x-----..x---x---", "x-----..x-.x-.x-" },
         { 'C', 'l', "x---------------|........x-------", "x---------------|....x---x-------", "x-------x---x---|x---------------" },
@@ -118,6 +167,12 @@ inline std::string riffSteps (const char* s)
     for (const char* p = s; *p != 0; ++p) if (*p != '|') out += *p;
     return out;
 }
+
+/** Riff family; untagged riffs count as '0', the reference style ('r' feel) as 'z'. */
+inline char riffFamily (const Riff& r) { return r.family != 0 ? r.family : (r.feel == 'r' ? 'z' : '0'); }
+
+/** Chromatic notes outside the scale: h = half step above the root, k = leading tone below it. */
+inline int riffChroma (char c) { return c == 'h' ? 1 : (c == 'k' ? -1 : 0); }
 
 inline int riffDegree (char c)
 {

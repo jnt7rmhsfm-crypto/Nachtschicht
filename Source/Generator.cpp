@@ -296,6 +296,7 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
     for (int i = 0; i < (int) lib.size(); ++i)
     {
         const auto& rf = lib[(size_t) i];
+        if (o.families.isNotEmpty() && ! o.families.containsChar (riffFamily (rf))) continue;
         const bool sameKind = rf.kind == kind;
         const bool borrow = (kind == 'P' && rf.kind == 'L' && longSound) || (kind == 'L' && rf.kind == 'P' && ! longSound);
         if (! sameKind && ! borrow) continue;
@@ -318,6 +319,11 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
         if (m.size() == 16) cnt *= 2;                                   // notes per two bars
         if (std::find (recentRiffs.begin(), recentRiffs.end(), i) != recentRiffs.end()) w *= 0.05f;   // no repeats
         cands.push_back ({ i, cnt, w });
+    }
+    if (cands.empty() && o.families.isNotEmpty())
+    {   // the preset asked for families this role has none of: fall back to the whole library
+        Options any = o; any.families = {};
+        return buildFromRiff (any, r, hits, density, shortSound, longSound);
     }
     if (cands.empty()) return false;
 
@@ -364,6 +370,7 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
         else
         {
             int d = riffDegree (ch);
+            h.chroma = riffChroma (ch);
             if (absolute && n != 7)
             {   // written for the 7-note minor scale: map onto the 5-note pentatonic
                 static const int toPenta[7] { 0, 0, 1, 2, 3, 3, 4 };
@@ -764,6 +771,7 @@ Pattern Generator::generate (const Options& o, const Pattern* prev, Random& r)
         {
             Note nt { h.step, len, d, vel, h.accent, h.slide };
             nt.fx = h.fx;
+            nt.chroma = h.degrees.size() == 1 ? h.chroma : 0;
             p.notes.push_back (nt);
         }
     }

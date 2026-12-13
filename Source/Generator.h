@@ -27,12 +27,13 @@ public:
         float ring = 0.4f;     // how long a note rings out (s); 2 = sustained
         bool  acid = false;    // resonant + slides
         bool  glide = false;   // mono / legato with glide
+        juce::String families; // curated presets: only riffs of these families fit the sound
     };
 
     Pattern generate (const Options&, const Pattern* previous, juce::Random&);
     Pattern mutate   (const Pattern&, const Options&, juce::Random&);
 
-    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; int fx = 0; };
+    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; int fx = 0; int chroma = 0; };
 
 private:
     std::vector<Hit> build (const Options&, juce::Random&);
