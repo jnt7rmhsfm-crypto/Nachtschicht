@@ -351,6 +351,7 @@ bool Generator::buildFromRiff (const Options& o, Random& r, std::vector<Hit>& hi
     if (recentRiffs.size() > 6) recentRiffs.erase (recentRiffs.begin());
 
     const auto& rf = lib[(size_t) pick->index];
+    lively = rf.family == 't';
     const bool ninth = chance (r, 0.5f);
     const std::string M = riffSteps (rf.motif), V = riffSteps (rf.variant), A = riffSteps (rf.answer);
     // A A A B: 1-bar motifs M M M V | M M M A, 2-bar motifs M M V A
@@ -440,7 +441,14 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
         return slots;
     };
 
+    lively = false;
     const bool usedRiff = buildFromRiff (o, r, hits, density, shortSound, longSound);
+    if (usedRiff && lively)
+    {   // the turnaround of each 2-bar phrase speaks louder: notes that leave the root get an accent
+        for (auto& h : hits)
+            if ((h.step / 16) % 2 == 1 && h.step % 16 >= 8 && (h.chroma != 0 || (h.degrees.size() == 1 && h.degrees.front() != hits.front().degrees.front())))
+                h.accent = true;
+    }
 
     if (! usedRiff)
     switch (o.role)
@@ -643,12 +651,12 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
 
     // ---- gap fillers: quiet ghost notes, grace notes and little echoes --------------
     // (flagged as ghosts; the Ear Candy knob decides how many of them are heard)
-    if (! usedRiff && o.role != Role::Pad && o.role != Role::FX && o.role != Role::Chords && hits.size() > 1)
+    if ((! usedRiff || (lively && o.role != Role::Stabs)) && o.role != Role::Pad && o.role != Role::FX && o.role != Role::Chords && hits.size() > 1)
     {
         std::vector<Hit> extra;
         std::set<int> used;
         // decisions are remembered per position inside the repeating phrase, so fillers repeat with the motif
-        const int period = form == 1 ? 32 : (form == 2 ? 64 : 128);
+        const int period = (usedRiff && lively) ? 32 : (form == 1 ? 32 : (form == 2 ? 64 : 128));
         std::map<int, std::pair<bool, float>> decided;
         for (auto& h : hits) for (int k = 0; k < h.length; ++k) used.insert (h.step + k);
         for (size_t i = 0; i < hits.size(); ++i)
@@ -664,7 +672,8 @@ std::vector<Hit> Generator::build (const Options& o, Random& r)
             juce::Random local ((juce::int64) (it->second.second * 100000.0f));
             Hit g;
             g.length = 1;
-            g.fx = fxGhost;
+            g.fx = (usedRiff && lively) ? 0 : fxGhost;   // tech house riffs: ghosts are part of the line, always heard (quietly)
+            g.soft = usedRiff && lively;
             const float x = it->second.second;
             const int base = h.degrees.front();
             if (o.role == Role::Bass)
@@ -772,6 +781,13 @@ Pattern Generator::generate (const Options& o, const Pattern* prev, Random& r)
         const auto& h = hits[i];
         const bool offbeat = h.step % 4 == 2;
         float vel = juce::jlimit (0.5f, 1.0f, (offbeat ? 0.95f : 0.85f) + (r.nextFloat() - 0.5f) * 0.08f);
+        if (lively)
+        {   // house groove: offbeat 8ths push, the 16ths in between are lighter, every hit breathes a little
+            static const float groove[4] { 0.82f, 0.62f, 1.0f, 0.7f };
+            vel = juce::jlimit (0.35f, 1.0f, groove[h.step % 4] + (r.nextFloat() - 0.5f) * 0.12f);
+            if (h.accent) vel = 1.0f;
+            if (h.soft) vel = 0.38f + r.nextFloat() * 0.1f;
+        }
         if (h.fx & fxGhost) vel = 0.4f + r.nextFloat() * 0.15f;
         int len = h.length;
         if (h.slide && i + 1 < hits.size()) len = juce::jmax (len, hits[i + 1].step - h.step + 1);

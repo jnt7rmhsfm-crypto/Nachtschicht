@@ -300,10 +300,10 @@ const std::vector<Preset>& presetLibrary()
                 static const KV mid { {"filterType",4},{"cutoff",1500},{"reso",0.25f},{"envAmt",0.3f},{"fD",0.15f},{"drive",0.6f},{"sat",0.35f},{"subLevel",0.35f},
                                       {"aA",0.003f},{"aS",0.85f},{"aR",0.04f},{"width",0.25f} };
                 static const KV wah { {"filterType",2},{"cutoff",650},{"reso",0.5f},{"envAmt",0.45f},{"fA",0.01f},{"fD",0.18f},{"fS",0.2f},{"keyTrack",0.5f},
-                                      {"lfoTarget",0},{"lfoShape",0},{"lfoRate",6},{"lfoDepth",0.18f},{"drive",0.1f},{"aA",0.002f},{"aD",0.14f},{"aS",0},{"aR",0.05f},
+                                      {"lfoTarget",0},{"lfoShape",0},{"lfoRate",6},{"lfoDepth",0.18f},{"drive",0.1f},{"aA",0.002f},{"aD",0.2f},{"aS",0.15f},{"aR",0.05f},
                                       {"unison",2},{"uniDetune",0.12f},{"uniWidth",0.5f},{"width",1.0f},{"subLevel",0} };
                 static const KV jack { {"filterType",2},{"cutoff",900},{"reso",0.3f},{"envAmt",0.35f},{"fD",0.12f},{"fS",0.1f},{"drive",0.35f},{"sat",0.3f},
-                                       {"aA",0.002f},{"aD",0.12f},{"aS",0},{"aR",0.04f},{"unison",2},{"uniDetune",0.15f},{"uniWidth",0.5f},{"width",1.0f},{"subLevel",0} };
+                                       {"aA",0.002f},{"aD",0.2f},{"aS",0.15f},{"aR",0.04f},{"unison",2},{"uniDetune",0.15f},{"uniWidth",0.5f},{"width",1.0f},{"subLevel",0} };
                 static const KV dub { {"filterType",2},{"cutoff",800},{"reso",0.25f},{"envAmt",0.3f},{"fD",0.15f},{"fS",0.1f},{"aA",0.002f},{"aD",0.18f},{"aS",0},{"aR",0.08f},
                                       {"delayMix",0.3f},{"delayFb",0.45f},{"delayTime",5},{"reverbMix",0.3f},{"width",1.4f},{"subLevel",0} };
                 static const KV sine { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.2f},{"filterType",1},{"cutoff",6000},{"reso",0},{"envAmt",0},
@@ -323,6 +323,7 @@ const std::vector<Preset>& presetLibrary()
                 auto it = look.find (p.name);
                 if (it != look.end()) for (auto& [k, v] : *it->second) p.values[k] = v;
             }
+            if (! p.values.count ("velSens") || p.values["velSens"] < 0.7f) p.values["velSens"] = 0.7f;   // dynamics are part of the groove
             if (c.role == Role::Bass)
             {   // soft edges for dense 16th basslines: no filter tick on every retrigger
                 if (! p.values.count ("fA")) p.values["fA"] = 0.006f;

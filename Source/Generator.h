@@ -33,13 +33,14 @@ public:
     Pattern generate (const Options&, const Pattern* previous, juce::Random&);
     Pattern mutate   (const Pattern&, const Options&, juce::Random&);
 
-    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; int fx = 0; int chroma = 0; };
+    struct Hit { int step; int length; std::vector<int> degrees; bool slide = false; bool accent = false; int fx = 0; int chroma = 0; bool soft = false; };
 
 private:
     std::vector<Hit> build (const Options&, juce::Random&);
     std::array<int, 8> progression {};
     std::vector<int> recentRiffs;
-    int curatedTurn = 0;          // curated sounds: dice walks through their ideas in order
+    int curatedTurn = 0;
+    bool lively = false;          // tech house riffs ('t'): groove dynamics and ghost notes          // curated sounds: dice walks through their ideas in order
     bool buildFromRiff (const Options&, juce::Random&, std::vector<Hit>&, float density, bool shortSound, bool longSound);
 };
 } // namespace ns
