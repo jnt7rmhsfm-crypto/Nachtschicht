@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(Nachtschicht VERSION 0.1.0)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "" FORCE)
@@ -48,3 +48,13 @@ target_compile_definitions(Nachtschicht PUBLIC
 target_link_libraries(Nachtschicht
   PRIVATE juce::juce_audio_utils juce::juce_dsp
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+# Analog filter models from the Surge Synth Team (GPL-3.0), vendored in libs/
+target_include_directories(Nachtschicht PRIVATE
+  libs/sst-filters/include
+  libs/sst-basic-blocks/include
+  libs/simde)
+target_compile_definitions(Nachtschicht PRIVATE SST_FILTERS_COMB_EXTENSION_FACTOR=1)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i386")
+  target_compile_options(Nachtschicht PRIVATE -msse4.1)
+endif()

@@ -150,6 +150,7 @@ private:
     void processChunk (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const Transport&,
                        const SoundParams&, const GenParams&, const Pattern* pattern, Role role);
     juce::AudioBuffer<float> scratch, delayBuf;
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     int maxChunk = 512;
     juce::MidiBuffer chunkMidi;
     int delayWrite = 0;

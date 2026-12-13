@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "Params.h"
+#include "AnalogFilter.h"
 
 namespace ns
 {
@@ -89,6 +90,7 @@ private:
     juce::ADSR ampEnv, filtEnv;
     SVF fL1, fL2, fR1, fR2;
     Ladder ladL, ladR;
+    AnalogFilter filt;           // analog models (sst-filters), stereo in one SIMD call
     SVF formL[3], formR[3];
     int controlCounter = 0;
     float g = 0.5f, k = 1.0f, G = 0.5f, ladK = 0.0f;

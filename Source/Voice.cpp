@@ -48,6 +48,7 @@ void Voice::prepare (double sampleRate)
     sr = sampleRate;
     ampEnv.setSampleRate (sampleRate);
     filtEnv.setSampleRate (sampleRate);
+    filt.prepare ((float) sampleRate, 8);      // coefficients every 8 samples (control rate)
     tables();
     kill();
 }
@@ -76,6 +77,7 @@ void Voice::start (int n, float vel, bool acc, bool retrigger, float glideSecond
         for (int i = 0; i < maxUnison; ++i) { ph1[i] = noise.nextFloat(); ph2[i] = noise.nextFloat(); }
         subPhase = 0.0f;
         fL1.reset(); fL2.reset(); fR1.reset(); fR2.reset(); ladL.reset(); ladR.reset();
+        filt.reset();
         for (auto& f : formL) f.reset();
         for (auto& f : formR) f.reset();
     }
@@ -233,12 +235,13 @@ void Voice::render (float* left, float* right, int numSamples, const SoundParams
 
             // ---- filter coefficients --------------------------------------------------
             float octs = p.envAmt * fenv * 6.0f * accEnv + p.keyTrack * (currentPitch - 60.0f) / 12.0f + mCut + mod.arcCut + driftCut;
-            float fc = juce::jlimit (20.0f, nyq * 0.9f, p.cutoff * std::exp2 (octs));
+            float fc = juce::jlimit (20.0f, juce::jmin (nyq * 0.9f, 20000.0f), p.cutoff * std::exp2 (octs));
             g = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
             G = g / (1.0f + g);
             const float reso = juce::jlimit (0.0f, 1.0f, p.reso + mReso);
             k = 1.0f / (0.5f + reso * reso * 18.0f);
             ladK = reso * (p.filterType == 5 ? 3.7f : 3.95f);
+            filt.setParams (p.filterType, fc, reso);
 
             if (p.formant > 0.0f)
             {
@@ -303,25 +306,11 @@ void Voice::render (float* left, float* right, int numSamples, const SoundParams
         }
 
         const float dg = 1.0f + p.drive * 5.0f;
-        if (p.drive > 0.001f && p.filterType < 4) { const float inv = 1.0f / std::sqrt (dg); l = fastTanh (l * dg) * inv; r = fastTanh (r * dg) * inv; }
+        if (p.drive > 0.001f) { const float inv = 1.0f / std::sqrt (dg); l = fastTanh (l * dg) * inv; r = fastTanh (r * dg) * inv; }
 
-        float ol, orr;
-        switch (p.filterType)
-        {
-            case 0: { auto a = fL1.process (l, g, k).lp; ol = fL2.process (a, g, 1.4142f).lp;
-                      auto b = fR1.process (r, g, k).lp; orr = fR2.process (b, g, 1.4142f).lp; break; }
-            case 1: ol = fL1.process (l, g, k).lp; orr = fR1.process (r, g, k).lp; break;
-            case 2: ol = fL1.process (l, g, k).bp * 1.5f; orr = fR1.process (r, g, k).bp * 1.5f; break;
-            case 3: ol = fL1.process (l, g, k).hp; orr = fR1.process (r, g, k).hp; break;
-            case 4: ol = ladL.process (l, G, ladK, 1.0f + p.drive * 2.0f, 4); orr = ladR.process (r, G, ladK, 1.0f + p.drive * 2.0f, 4); break;
-            case 5: ol = ladL.process (l, G, ladK, 1.5f + p.drive * 4.0f, 3); orr = ladR.process (r, G, ladK, 1.5f + p.drive * 4.0f, 3); break;
-            default:
-            {   // vintage: 12 dB SVF with saturated resonance
-                ol = fL1.process (l * (1.0f + p.drive), g, k).lp; fL1.ic1 = fastTanh (fL1.ic1);
-                orr = fR1.process (r * (1.0f + p.drive), g, k).lp; fR1.ic1 = fastTanh (fR1.ic1);
-                break;
-            }
-        }
+        float ol = l, orr = r;
+        filt.process (ol, orr);
+        if (p.filterType == 2) { ol *= 1.5f; orr *= 1.5f; }
 
         const float amp = aenv * velGain * accGain * 0.35f * (1.0f - cVolMod);
         left[i]  += ol * amp * (1.0f - juce::jmax (0.0f, cPan));

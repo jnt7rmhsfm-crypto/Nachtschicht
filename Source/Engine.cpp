@@ -5,9 +5,12 @@ namespace ns
 void Engine::prepare (double sampleRate, int maxBlock)
 {
     sr = sampleRate;
-    for (auto& v : voices) v.prepare (sampleRate);
+    // voices run at twice the sample rate: the analog filter models and the oscillators stay clean
+    for (auto& v : voices) v.prepare (sampleRate * 2.0);
     maxChunk = juce::jlimit (16, 4096, maxBlock);
     scratch.setSize (2, maxChunk);
+    oversampler = std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+    oversampler->initProcessing ((size_t) maxChunk);
     chunkMidi.ensureSize (4096);
     delayBuf.setSize (2, (int) (sampleRate * 8.0) + 16);
     juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) maxChunk, 2 };
@@ -39,6 +42,7 @@ void Engine::reset()
     chorus.reset();
     vintage.reset();
     hall.reset();
+    if (oversampler) oversampler->reset();
     delayLpL.reset(); delayLpR.reset(); delayHpL.reset(); delayHpR.reset();
     seqWasRunning = false;
     expectedPpq = -1.0;
@@ -337,6 +341,11 @@ void Engine::processChunk (juce::AudioBuffer<float>& out, const juce::MidiBuffer
     scratch.clear();
     auto* sl = scratch.getWritePointer (0);
     auto* srr = scratch.getWritePointer (1);
+    juce::dsp::AudioBlock<float> baseBlock (scratch.getArrayOfWritePointers(), 2, (size_t) numSamples);
+    auto upBlock = oversampler->processSamplesUp (baseBlock);     // 2x buffer for the voices
+    upBlock.clear();
+    float* ol = upBlock.getChannelPointer (0);
+    float* orr = upBlock.getChannelPointer (1);
 
     int pos = 0;
     size_t ev = 0;
@@ -365,9 +374,10 @@ void Engine::processChunk (juce::AudioBuffer<float>& out, const juce::MidiBuffer
         mod.lfo2 = lfoVals[1];
         mod.arcCut = seqRunning ? g.arc * arcCurve (std::fmod (beat, patternBeats)) : 0.0f;
 
-        for (auto& v : voices) v.render (sl + pos, srr + pos, end - pos, p, mod);
+        for (auto& v : voices) v.render (ol + 2 * pos, orr + 2 * pos, 2 * (end - pos), p, mod);
         pos = end;
     }
+    oversampler->processSamplesDown (baseBlock);
 
     // ---- rhythmic gate (before the effects, so echoes and reverb ring through) ----
     if (p.gate > 0.001f)

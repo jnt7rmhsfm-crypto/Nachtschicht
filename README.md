@@ -67,3 +67,10 @@ Gebaut mit [JUCE](https://juce.com) (AGPLv3 / kommerziell).
   - 8tel-Stabs
 - Chromatische Töne in Riffs: `h` ist der Halbton über dem Grundton, `k` der Leitton darunter.
 - Die mechanischen Varianten sind entfernt. Die übrigen Grundsounds liegen unter "Extras".
+
+## v3.1: analoge Filter aus Surge XT
+
+- Die Filter stammen jetzt aus den Open-Source-Modellen von Surge XT (`libs/sst-filters`, `libs/sst-basic-blocks`, `libs/simde`): Driven LP12/LP24, Vintage Ladder, Diode (303-artig) und OB-Xd 4-Pol.
+- Die Stimmen laufen mit 2-fachem Oversampling (weniger Aliasing, weicher Klang).
+- Kuratierte Bässe nutzen den Ladder-Filter, Hooks, Akkorde und Flächen den OB-Filter.
+- Lizenz: Die sst-Bibliotheken stehen unter GPL-3.0, damit ist Nachtschicht als Ganzes GPL-3.0. Für den privaten Gebrauch ändert das nichts.

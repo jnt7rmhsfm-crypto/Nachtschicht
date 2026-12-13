@@ -218,13 +218,13 @@ std::vector<Cur> curatedList()
           "q", "Runder Hook-Sound, wie Free Your Mind" },
         { "Night Organ Hook", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",5},{"osc2Wave",4},{"oscMix",0.3f},{"filterType",1},{"cutoff",1500},{"envAmt",0.3f},{"fD",0.12f},{"aD",0.4f},{"aS",0},{"aR",0.12f},{"reverbMix",0.2f},{"delayMix",0.15f},{"pump",0.4f},{"width",0.6f},{"subLevel",0},{"sat",0.3f} },
           "qo", "Kurze Orgel" },
-        { "Worldwide Roll", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"oscMix",0.3f},{"cutoff",700},{"reso",0.4f},{"envAmt",0.55f},{"fD",0.08f},{"fS",0},{"aD",0.12f},{"aS",0},{"aR",0.05f},{"delayMix",0.12f},{"delayTime",3},{"reverbMix",0.1f},{"pump",0.5f},{"width",0.5f},{"subLevel",0} },
+        { "Worldwide Roll", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",1},{"oscMix",0.3f},{"cutoff",1000},{"reso",0.4f},{"envAmt",0.55f},{"fD",0.12f},{"fS",0},{"aD",0.24f},{"aS",0},{"aR",0.05f},{"delayMix",0.12f},{"delayTime",3},{"reverbMix",0.1f},{"pump",0.5f},{"width",0.5f},{"subLevel",0} },
           "g", "Kurzer, trockener Pluck, wie Worldwide" },
         { "Rubber Roll", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",2},{"pulseWidth",0.25f},{"oscMix",0},{"cutoff",450},{"reso",0.55f},{"envAmt",0.7f},{"fD",0.09f},{"fS",0},{"aD",0.15f},{"aS",0},{"sat",0.2f},{"delayMix",0.1f},{"reverbMix",0.1f},{"pump",0.45f},{"width",0.5f},{"subLevel",0} },
           "go", "Gummiartiger Pluck" },
         { "Muted Mallet", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",4},{"osc2Wave",3},{"osc2Semi",12},{"oscMix",0.3f},{"filterType",1},{"cutoff",1400},{"envAmt",0.3f},{"fD",0.08f},{"aD",0.18f},{"aS",0},{"aR",0.1f},{"pEnvAmt",1},{"pEnvDecay",0.01f},{"reverbMix",0.2f},{"delayMix",0.2f},{"delayMode",1},{"pump",0.35f},{"width",0.6f},{"subLevel",0} },
           "oq", "Gedämpftes Holz-Pluck, sparsam" },
-        { "Faith Doublet", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",8},{"cutoff",800},{"reso",0.3f},{"envAmt",0.5f},{"fD",0.1f},{"fS",0},{"aD",0.2f},{"aS",0},{"delayMix",0.15f},{"reverbMix",0.15f},{"pump",0.45f},{"width",0.6f},{"subLevel",0} },
+        { "Faith Doublet", "Hooks", Role::Pluck, nullptr, { {"osc1Wave",0},{"osc2Wave",0},{"osc2Detune",8},{"cutoff",1100},{"reso",0.3f},{"envAmt",0.5f},{"fD",0.14f},{"fS",0},{"aD",0.3f},{"aS",0},{"delayMix",0.15f},{"reverbMix",0.15f},{"pump",0.45f},{"width",0.6f},{"subLevel",0} },
           "z", "Weicher Pluck, wie Faith" },
         { "Vox Chop Hook", "Hooks", Role::Pluck, "Vox Chop Pluck", { {"pump",0.4f},{"width",0.6f},{"cutoff",3200} },
           "zg", "Gehackte Vocal-Silben" },
@@ -281,6 +281,16 @@ const std::vector<Preset>& presetLibrary()
             p.families = (c.role == Role::Chords || c.role == Role::Pad || c.role == Role::FX) ? juce::String (c.fam) : juce::String ("e"); p.info = juce::String::fromUTF8 (c.info); p.curated = true;
             if (c.base != nullptr) p.values = archetypeValues (c.base);
             if (c.role == Role::Bass) for (auto id : { "delayMix", "reverbMix", "chorus" }) p.values[id] = 0.0f;
+            {   // analog filter models (Surge XT): warm ladder for subby basses, OB-style 4-pole for hooks, chords and pads
+                static const std::map<juce::String, float> analog {
+                    { "Careless Sub", 4 }, { "Good Girl Rubber", 4 }, { "Worldwide Sub", 4 }, { "Free Mind Crawl", 4 },
+                    { "Help Roller", 4 }, { "Faith Sub", 4 }, { "Rubber Roll", 4 },
+                    { "Careless Pluck", 6 }, { "Help Pluck", 6 }, { "Worldwide Roll", 6 }, { "Faith Doublet", 6 },
+                    { "Leading Tone Pluck", 6 }, { "Deep Dub Stab", 6 }, { "Minor Seven Stab", 6 }, { "Help Stab", 6 },
+                    { "Pump Chords", 6 }, { "Warm Chord Memory", 6 }, { "Dark Saw Lead", 6 }, { "Dark Pad", 6 }, { "Night Strings", 6 } };
+                auto it = analog.find (p.name);
+                if (it != analog.end()) p.values["filterType"] = it->second;
+            }
             for (auto& [k, v] : c.v) p.values[k] = v;
             if (c.role == Role::Bass)
             {   // soft edges for dense 16th basslines: no filter tick on every retrigger
