@@ -25,8 +25,25 @@ int main (int argc, char** argv)
     const int sr = 44100, block = 256;
     const auto& ps = nb::presets();
     const auto& lines = nb::bassLines();
-    for (auto& l : lines) if (strlen (l.a) != 32 || strlen (l.b) != 32) { printf ("BAD LINE %s %zu %zu\n", l.name, strlen (l.a), strlen (l.b)); return 1; }
+    for (auto& l : lines) if (! ((strlen (l.a) == 32 && strlen (l.b) == 32) || (strlen (l.a) == 64 && strlen (l.b) == 64))) { printf ("BAD LINE %s %zu %zu\n", l.name, strlen (l.a), strlen (l.b)); return 1; }
 
+    if (argc > 3 && ! strcmp (argv[3], "--dumplines"))
+    {
+        printf ("[");
+        for (size_t li = 0; li < lines.size(); ++li)
+        {
+            const auto pat = nb::patternFromLine (lines[li]);
+            printf ("%s{\"name\": \"%s\", \"cat\": \"%s\", \"notes\": [", li ? ", " : "", lines[li].name, lines[li].category);
+            for (size_t k = 0; k < pat.notes.size(); ++k)
+            {
+                const auto& n = pat.notes[k];
+                printf ("%s[%d, %d, %d, %.2f, %d]", k ? ", " : "", n.step, n.length, n.semi, n.velocity, n.slide ? 1 : 0);
+            }
+            printf ("]}");
+        }
+        printf ("]\n");
+        return 0;
+    }
     printf ("{");
     for (size_t pi = 0; pi < ps.size(); ++pi)
     {
@@ -50,9 +67,12 @@ int main (int argc, char** argv)
             if (sweep) p.cutoff = 0.15f + 0.8f * (float) pos / total; else p.cutoff = cutoff;
             e.process (&L[(size_t) pos], &R[(size_t) pos], n, p, tr, none, nb::Mode::Pattern, nb::Start::Transport, 9, 0, false);
         }
-        for (int i = 1; i < total; ++i) { sum += L[i] * L[i]; if (i > 1) maxStep = std::max (maxStep, (double) std::abs (L[i] - 2 * L[i - 1] + L[i - 2])); }
-        const double rms = 10 * std::log10 (sum / total + 1e-12);
-        printf ("%s\"%s\": [%.2f, %.3f]", pi ? ", " : "", ps[pi].name, rms, maxStep);
+        long cntActive = 0;
+        for (int b0 = 0; b0 + 2048 <= total; b0 += 2048) { double e = 0; for (int i = b0; i < b0 + 2048; ++i) e += L[i] * L[i]; if (e / 2048 > 1e-5) { sum += e; cntActive += 2048; } }
+        for (int i = 1; i < total; ++i) { if (i > 1) maxStep = std::max (maxStep, (double) std::abs (L[i] - 2 * L[i - 1] + L[i - 2])); }
+        const double rms = 10 * std::log10 (sum / std::max (1L, cntActive) + 1e-12);
+        double pk = 0; for (int i = 0; i < total; ++i) pk = std::max (pk, (double) std::abs (L[i]));
+        printf ("%s\"%s\": [%.2f, %.3f, %.2f]", pi ? ", " : "", ps[pi].name, rms, maxStep, 20 * std::log10 (pk + 1e-9));
         if (drums)
         {
             const double spb = 60.0 / bpm * sr;

@@ -123,7 +123,19 @@ void Knob::resized()
 
 Choice::Choice (AudioProcessorValueTreeState& s, const String& id, const String& text)
 {
-    box.addItemList (s.getParameter (id)->getAllValueStrings(), 1);
+    if (id == "line")
+    {
+        // bass lines grouped: Tech House, Groovy, Add-ons (headings are not items, so indices still match)
+        const auto& lines = nb::bassLines();
+        String lastCat;
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            if (lastCat != lines[i].category) { lastCat = lines[i].category; box.addSectionHeading (lastCat); }
+            box.addItem (lines[i].name, (int) i + 1);
+        }
+    }
+    else
+        box.addItemList (s.getParameter (id)->getAllValueStrings(), 1);
     addAndMakeVisible (box);
     label.setText (text, dontSendNotification);
     label.setJustificationType (Justification::centredLeft);
@@ -257,7 +269,12 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
     setLookAndFeel (&lnf);
 
     const auto& ps = nb::presets();
-    for (size_t i = 0; i < ps.size(); ++i) presetBox.addItem (ps[i].name, (int) i + 1);
+    String lastCat;
+    for (size_t i = 0; i < ps.size(); ++i)
+    {
+        if (lastCat != ps[i].category) { lastCat = ps[i].category; presetBox.addSectionHeading (lastCat); }
+        presetBox.addItem (ps[i].name, (int) i + 1);
+    }
     presetBox.setSelectedId (p.presetIndex.load() + 1, dontSendNotification);
     presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) proc.loadPreset (presetBox.getSelectedId() - 1); };
     prevPreset.onClick = [this] { const int n = (int) nb::presets().size(); proc.loadPreset ((proc.presetIndex.load() + n - 1) % n); };

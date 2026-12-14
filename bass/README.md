@@ -20,3 +20,9 @@ cmake --build build --config Release --target Nachtbass_VST3 Nachtbass_AU -j 4
 
 `tools/render.cpp` rendert alle Presets offline (Hörproben, Lautstärke-Abgleich in `Source/BassTrims.h`).
 Lizenz: GPL-3.0 (wegen der Surge-XT-Filter).
+
+## v2: Groovy, Add-ons und MIDI-Paket
+
+- **53 Basslinien** in drei Gruppen: Tech House, Groovy und **Add-ons**. Add-ons spielen nur ab und zu, zum Beispiel ein dreckiger Detroit-Bass auf der Eins, Fills, Pre-Kick-Stöße, Slides oder ein Breaker in Takt 8. Leg sie als zweite Nachtbass-Instanz über deinen Hauptbass.
+- **38 Presets**, gruppiert nach Tech House, Groovy und Add-ons. Neu sind Bass-House-Sounds im Stil von Volacs „Like Ice“: der Bass rollt direkt nach der Kick, kurz vor der nächsten Kick kommt ein Stoß.
+- **MIDI-Paket** in `midi/`: alle Linien als .mid in A-Moll, 8 Takte, zum Reinziehen in FL (`tools/midipack.py`).

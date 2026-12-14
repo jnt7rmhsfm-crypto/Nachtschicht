@@ -7,6 +7,7 @@
 //   r  root            h  half step above root (b2)    k  half step below root
 //   b  minor 7th below m  minor 3rd                     f  fourth
 //   q  fifth           o  octave up                     n  minor 7th above
+//   w  whole step up   e  major 3rd                     x  minor 3rd below   v  4 half steps below
 //   upper case letter = accent (louder, filter opens a little more)
 
 #include <array>
@@ -47,13 +48,17 @@ struct Pattern
 struct Line
 {
     const char* name;
-    const char* a;     // 32 chars: bars 1-2 (also 3-4 and 5-6)
-    const char* b;     // 32 chars: bars 7-8, the turnaround
+    const char* a;     // 32 chars: bars 1-2 (played in bars 1-2, 3-4, 5-6)  or 64 chars: bars 1-4
+    const char* b;     // 32 chars: bars 7-8, the turnaround                  or 64 chars: bars 5-8
+    const char* category = "Tech House";
 };
+
+inline const char* lineCategories[] { "Tech House", "Groovy", "Add-ons" };
 
 inline const std::vector<Line>& bassLines()
 {
     static const std::vector<Line> lines {
+        // ---- Tech House: rolling, held, off the kick ----
         // name                   A (2 bars)                           B (turnaround)
         { "Help Halbton",        "..R-..r-..r-..r-" "..R-..r-..r-..h-", "..R-..r-..r-..r-" "..R-..r-..H-.b--" },
         { "Rollend 3-3-2",       "R--r--r-R--r--r-" "R--r--r-R--b--h-", "R--r--r-R--r--r-" "R--r--r-O--b-h-." },
@@ -69,6 +74,54 @@ inline const std::vector<Line>& bassLines()
         { "Hypno 16tel",         ".rrr.rrR.rrr.rrR" ".rrr.rrR.rrr.bbH", ".rrr.rrR.rrr.rrR" ".rrr.rrR.ooo.hhH" },
         { "Sub Halten",          "..R---r-..R---r-" "..R---r-..R---h-", "..R---r-..R---r-" "..R---r-..O-b-h-" },
         { "Peitsche",            "..R.r...R.r...R." "..R.r...R.r..bh.", "..R.r...R.r...R." "..R.r...O.o..Hb." },
+        // in the style of bass house drops: roll right after the kick, a stab on the last 16th before the next kick
+        { "Ice Roll",            ".rrW.rrW.rbW.bbW" ".rrW.rrr.Wbr.rrW", ".rrW.rrW.rbW.bbW" ".rrW.rrW.kkW.bbW" },
+        { "Ice Oktave",          ".rrO.rrO.rrO.rrO" ".rrO.rrO.bbO.kkO", ".rrO.rrO.rrO.rrO" ".rrO.rrO.bbO.hHO" },
+        { "Tresillo Halbton",    "r--r--h-r--r--h-" "r--r--h-r--b--k-", "r--r--h-r--r--h-" "r--h--b-o--k--r-" },
+        { "Offbeat Oktave",      "..r-..o-..r-..o-" "..r-..o-..r-..h-", "..r-..o-..r-..o-" "..r-..o-..b-.O-." },
+        { "Rumble 16tel",        "RrrrRrrrRrrrRrrr" "RrrrRrrrRrrrBbbb", "RrrrRrrrRrrrRrrr" "RrrrRrrrHhhhBbbb" },
+        { "Pre-Kick Stoss",      "...R...R...R...R" "...R...R...R..HB", "...R...R...R...R" "...R...R...O..HB" },
+        { "Lang und Tief",       "r-------r---..h-" "r-------b---..k-", "r-------r---..o-" "r-------b---h-k-" },
+        { "Quart Pendel",        "..r-..f-..r-..f-" "..r-..f-..b-..h-", "..r-..f-..r-..f-" "..r-..f-..o-..h-" },
+        { "Synkope Off",         ".r--r--r.r--r--r" ".r--r--r.r--b--h", ".r--r--r.r--r--r" ".r--o--r.b--h--k" },
+        { "Stotter",             "..RR.r..RR.r..RR" "..RR.r..RR.r..BH", "..RR.r..RR.r..RR" "..OO.r..BB.r..HH" },
+
+        // ---- Groovy: octaves, syncopation, chromatic walks ----
+        { "Funk Oktave",         "r.o.r.o..rr.o.r." "r.o.r.o..rr.m.f.", "r.o.r.o..rr.o.r." "r.o.r.o..mm.f.h.", "Groovy" },
+        { "Disco Walk",          "r-o-r-o-r-o-r-o-" "b-n-b-n-f-o-q-o-", "r-o-r-o-r-o-r-o-" "m-o-f-o-q-o-h-o-", "Groovy" },
+        { "Ice Riff",            "rfrHrfrHhmmExemw" "rfrHrfrHhmmErfrH", "rfrHrfrHhmmExemw" "rfrHrfrHhmmEoxmw", "Groovy" },
+        { "Bounce Synkope",      ".r.r..o..r.r..m." ".r.r..o..r.r..f.", ".r.r..o..r.r..m." ".r.r..o..b.b..h.", "Groovy" },
+        { "Slap Groove",         "R.r.o-r.R.r.m-f." "R.r.o-r.R.r.b-h.", "R.r.o-r.R.r.m-f." "R.r.o-r.O.o.m-f.", "Groovy" },
+        { "Sliding Moll",        "..r~m-..r-..r~f-" "..r~m-..r-.f~m-.", "..r~m-..r-..r~f-" "..r~o-.o~m-.f~h-", "Groovy" },
+        { "Groove 3er",          ".rr.rr.rr.rr.r.." ".rr.rr.rr.bb.h..", ".rr.rr.rr.rr.r.." ".rr.oo.mm.ff.h..", "Groovy" },
+        { "Ghost Funk",          "r..rr.o.r..rm.f." "r..rr.o.r..rb.h.", "r..rr.o.r..rm.f." "r..rr.o.o..om.f.", "Groovy" },
+        { "Oktav Huepfer",       "..ro..ro..ro..ro" "..ro..ro..bn..ho", "..ro..ro..ro..ro" "..ro..ro..mo..fo", "Groovy" },
+        { "Sonntag Groove",      "r-.rm-.rf-.ro-.r" "r-.rm-.rf-.rh-.b", "r-.rm-.rf-.ro-.r" "r-.ro-.rm-.rf-.h", "Groovy" },
+        { "Chromatisch Rauf",    "..r-..h-..w-..m-" "..r-..h-..w-..e-", "..r-..h-..w-..m-" "..f-..e-..m-..w-", "Groovy" },
+        { "Moll Pendel",         ".r.m.r.m.r.m.r.f" ".r.m.r.m.r.m.o.h", ".r.m.r.m.r.m.r.f" ".r.m.r.m.o.m.f.h", "Groovy" },
+
+        // ---- Add-ons: play only now and then, on top of your main bass ----
+        { "Fill Abwaerts",       "................" "............Okbx", "................" "........O-k-b-x-", "Add-ons" },
+        { "Pre-Kick Stab",       "................" "...............R", "...............R" "...R.......R...R", "Add-ons" },
+        { "Roll Ins",            "................" "............rrrr", "................" "........rrrrRRRR", "Add-ons" },
+        { "Oktav Pop",           "................" "..........O..o..", "......O......O.." "..O...O...O.oOoO", "Add-ons" },
+        { "Slide Hoch",          "................................" "................" "............r~O-",
+                                 "................................" "................" "........r~O-r~O-", "Add-ons" },
+        { "Pitch Fall",          "................................" "................" "............O~r-",
+                                 "................................" "................" "........O~b-O~r-", "Add-ons" },
+        { "Halbton Zucken",      "................" "..........h.h.h.", "......h........." "..h.h.h...h.h.hH", "Add-ons" },
+        { "Takt 8 Breaker",      "................" "................", "................" "R.rR.rR.rR.rRrRr", "Add-ons" },
+        { "Ghost Antwort",       "................" "...r..r...r.....", "...r..r...r....." "...r..r...b..h..", "Add-ons" },
+        { "Ice Stoss",           "...............W" "...W...........W", "...W...W...W...W" "...W...W.rrW.rrW", "Add-ons" },
+        { "Turnaround Walk",     "................................" "................" "........r-h-w-m-",
+                                 "................................" "................" "....r-h-w-m-e-f-", "Add-ons" },
+        // dirty hits on the 1 and in the gaps (Detroit flavour): they fill the space the main bass leaves
+        { "Dreck auf die Eins",  "R-..............................", "R-..............................", "Add-ons" },
+        { "Detroit Eins",        "R-.............." "R-..........b...", "R-.............." "R-......O...h.R.", "Add-ons" },
+        { "Zwischenraum",        "R-.....r...b...." "........R-.....h", "R-.....r...b...." "R-.....o..R..h.r", "Add-ons" },
+        { "Eins und Antwort",    "R-..........r..." "R-..............", "R-..........r..." "R-......R-..h-b-", "Add-ons" },
+        { "Detroit Stoss",       "R..r.......R...." "R..r.......b..h.", "R..r.......R...." "R..r...O..R.b.h.", "Add-ons" },
+        { "Doppel Echo",         "................" "..........RR..rr", "..........RR..rr" "..RR..rr..RR..rr", "Add-ons" },
     };
     return lines;
 }
@@ -80,6 +133,7 @@ inline int semiFor (char c)
         case 'r': return 0;   case 'h': return 1;   case 'k': return -1;
         case 'b': return -2;  case 'm': return 3;   case 'f': return 5;
         case 'q': return 7;   case 'o': return 12;  case 'n': return 10;
+        case 'w': return 2;   case 'e': return 4;   case 'x': return -3;  case 'v': return -4;
         default:  return 0;
     }
 }
@@ -87,7 +141,7 @@ inline int semiFor (char c)
 inline bool isNoteChar (char c)
 {
     const char l = (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    return std::string ("rhkbmfqon").find (l) != std::string::npos;
+    return std::string ("rhkbmfqonwexv").find (l) != std::string::npos;
 }
 
 /** Turns a line into an 8-bar pattern (A A A B). */
@@ -95,7 +149,7 @@ inline Pattern patternFromLine (const Line& line)
 {
     Pattern p;
     const std::string a (line.a), b (line.b);
-    const std::string all = a + a + a + b;
+    const std::string all = a.size() >= 64 ? a + b : a + a + a + b;
     for (int i = 0; i < (int) all.size() && i < Pattern::steps; ++i)
     {
         const char c = all[(size_t) i];
