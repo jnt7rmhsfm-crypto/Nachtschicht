@@ -83,6 +83,7 @@ inline const std::vector<Preset>& presets()
             { "Splice Ends",       "Tresillo Halbton", ch (make (0.60f, 0.70f, 0.35f, 0.60f, 0.17f,  80, 0.67f, 0.60f, 1.90f, 0.45f, 0.030f, 0.04f, 0.20f, 0.60f, 0.20f, 0.22f), 5, 1, 1.00f, 0.0f, 0.08f, 0.0f, 0.03f, 135.0f) },
             { "Splice Tee",        "Rollend 3-3-2",   ch (make (0.70f, 1.00f, 0.00f, 0.60f, 0.08f,  86, 0.87f, 0.53f, 1.80f, 0.46f, 0.030f, 0.04f, 0.00f, 0.53f, 0.20f, 0.34f), 5, 3, 0.44f, 0.0f, 0.08f, 0.0f, 0.15f, 120.0f) },
             { "Splice Squeek",     "Lang und Tief",   ch (make (0.87f, 0.40f, 0.78f, 0.55f, 0.52f, 143, 1.00f, 1.50f, 1.60f, 0.46f, 0.030f, 0.05f, 0.81f, 0.60f, 0.20f, 0.00f), 1, 1, 0.97f, 0.0f, 0.08f, 0.0f, 0.00f, 30.0f) },
+            { "Splice Squeek 2",   "Marido Gehalten", ch (make (0.87f, 0.45f, 0.70f, 0.55f, 0.45f, 160, 0.90f, 1.20f, 1.80f, 0.55f, 0.040f, 0.06f, 0.60f, 0.45f, 0.15f, 0.15f), 0, 0, 0.50f, 0.0f, 0.08f, 0.0f, 0.10f, 35.0f) },
 
             // Groovy
             { "Sonntag Funk",      "Funk Oktave",     ch (make (0.80f, 0.70f, 0.40f, 0.45f, 0.45f, 380, 0.55f, 0.15f, 0.40f, 0.50f, 0.030f, 0.04f, 0.30f, 0.15f, 0.10f, 0.20f, 0.40f, 0.08f), 1, 1, 0.45f, 0.0f, 0.08f, 0.6f), "Groovy" },
