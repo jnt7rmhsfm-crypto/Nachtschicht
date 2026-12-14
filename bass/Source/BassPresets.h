@@ -40,9 +40,9 @@ inline Params make (float sub, float biss, float drive, float pump, float reso, 
 }
 
 /** Character: model 0 Moog, 1 Juno, 2 MS-20, 3 Sync, 4 FM, 5 Reese / filter 0 Ladder, 1 Cascade, 2 Bite, 3 SEM, 4 Bandpass, 5 Acid */
-inline Params ch (Params p, int model, int filterType, float farbe, float pitchEnv = 0.0f, float pitchDecay = 0.08f, float chorus = 0.0f)
+inline Params ch (Params p, int model, int filterType, float farbe, float pitchEnv = 0.0f, float pitchDecay = 0.08f, float chorus = 0.0f, float dreck = 0.0f)
 {
-    p.model = model; p.filterType = filterType; p.farbe = farbe; p.pitchEnv = pitchEnv; p.pitchDecay = pitchDecay; p.chorus = chorus;
+    p.dreck = dreck; p.model = model; p.filterType = filterType; p.farbe = farbe; p.pitchEnv = pitchEnv; p.pitchDecay = pitchDecay; p.chorus = chorus;
     return p;
 }
 
@@ -82,23 +82,23 @@ inline const std::vector<Preset>& presets()
             { "Ghost Groove",      "Ghost Funk",      ch (make (0.80f, 0.65f, 0.40f, 0.45f, 0.40f, 350, 0.50f, 0.12f, 0.30f, 0.40f, 0.020f, 0.04f, 0.25f, 0.15f, 0.10f, 0.20f, 0.40f, 0.08f), 1, 3, 0.6f, 0.0f, 0.08f, 0.4f), "Groovy" },
 
             // Add-ons: an extra instance that only drops in now and then
-            { "Stab Ice",          "Ice Stoss",       ch (make (0.50f, 0.90f, 0.70f, 0.30f, 0.55f, 450, 0.70f, 0.10f, 0.18f, 0.20f, 0.030f, 0.04f, 0.50f, 0.25f, 0.10f, 0.20f, 0.40f, 0.00f, 0.5f, 1), 1, 1, 0.6f, 0.0f, 0.08f, 0.7f), "Add-ons" },
-            { "Fill Knurr",        "Fill Abwaerts",   ch (make (0.70f, 0.80f, 0.60f, 0.30f, 0.50f, 380, 0.55f, 0.12f, 0.25f, 0.35f, 0.020f, 0.04f, 0.60f, 0.25f, 0.10f, 0.20f, 0.40f, 0.00f), 3, 0, 0.7f), "Add-ons" },
-            { "Oktav Plopp",       "Oktav Pop",       ch (make (0.60f, 0.80f, 0.45f, 0.30f, 0.60f, 400, 0.75f, 0.06f, 0.12f, 0.10f, 0.020f, 0.03f, 0.20f, 0.15f, 0.30f, 0.20f, 0.40f, 0.00f, 0.5f, 1), 4, 1, 0.5f, 12.0f, 0.03f), "Add-ons" },
-            { "Rise Slide",        "Slide Hoch",      ch (make (0.80f, 0.75f, 0.55f, 0.30f, 0.60f, 320, 0.40f, 0.40f, 1.00f, 0.90f, 0.040f, 0.12f, 0.30f, 0.20f, 0.00f, 0.20f), 5, 0, 0.6f) , "Add-ons" },
-            { "Fall Slide",        "Pitch Fall",      ch (make (0.80f, 0.75f, 0.55f, 0.30f, 0.55f, 340, 0.45f, 0.40f, 1.00f, 0.90f, 0.040f, 0.10f, 0.40f, 0.20f, 0.00f, 0.20f), 2, 2, 0.5f) , "Add-ons" },
-            { "Takt 8 Breaker",    "Takt 8 Breaker",  ch (make (0.80f, 0.75f, 0.70f, 0.40f, 0.50f, 330, 0.55f, 0.08f, 0.15f, 0.20f, 0.020f, 0.03f, 0.50f, 0.20f, 0.20f, 0.20f, 0.40f, 0.00f), 0, 5, 0.3f), "Add-ons" },
-            { "Roll In",           "Roll Ins",        ch (make (0.85f, 0.65f, 0.50f, 0.40f, 0.45f, 300, 0.60f, 0.07f, 0.12f, 0.15f, 0.015f, 0.03f, 0.30f, 0.15f, 0.15f, 0.20f, 0.40f, 0.00f), 0, 4, 0.3f), "Add-ons" },
-            { "Detroit Dreck",     "Detroit Eins",    ch (make (0.75f, 0.90f, 0.90f, 0.25f, 0.55f, 420, 0.55f, 0.16f, 0.35f, 0.40f, 0.030f, 0.03f, 0.80f, 0.35f, 0.25f, 0.40f, 0.40f, 0.00f), 2, 2, 0.65f), "Add-ons" },
-            { "Eins Dreck",        "Dreck auf die Eins", ch (make (0.80f, 0.85f, 0.85f, 0.20f, 0.50f, 380, 0.60f, 0.20f, 0.45f, 0.50f, 0.040f, 0.03f, 0.70f, 0.30f, 0.35f, 0.40f, 0.40f, 0.00f), 0, 0, 0.3f, 7.0f, 0.04f), "Add-ons" },
-            { "Zwischenraum Knurr","Zwischenraum",    ch (make (0.70f, 0.85f, 0.80f, 0.30f, 0.60f, 400, 0.60f, 0.10f, 0.20f, 0.25f, 0.020f, 0.03f, 0.75f, 0.30f, 0.20f, 0.35f, 0.40f, 0.03f), 3, 2, 0.8f), "Add-ons" },
-            { "Detroit Antwort",   "Eins und Antwort",ch (make (0.75f, 0.85f, 0.85f, 0.25f, 0.55f, 360, 0.55f, 0.14f, 0.30f, 0.35f, 0.030f, 0.03f, 0.85f, 0.35f, 0.25f, 0.40f, 0.40f, 0.00f), 4, 0, 0.8f), "Add-ons" },
-            { "Detroit Stoss",     "Detroit Stoss",   ch (make (0.70f, 0.90f, 0.95f, 0.30f, 0.65f, 440, 0.65f, 0.09f, 0.15f, 0.20f, 0.020f, 0.03f, 0.90f, 0.40f, 0.20f, 0.40f, 0.40f, 0.00f), 2, 1, 0.9f), "Add-ons" },
-            { "Pre-Kick Donk",     "Pre-Kick Stab",   ch (make (0.60f, 0.85f, 0.45f, 0.30f, 0.40f, 500, 0.50f, 0.10f, 0.15f, 0.10f, 0.020f, 0.03f, 0.00f, 0.10f, 0.00f, 0.20f, 0.40f, 0.00f), 4, 1, 0.35f, 24.0f, 0.015f), "Add-ons" },
-            { "Ghost Gummi",       "Ghost Antwort",   ch (make (0.70f, 0.80f, 0.35f, 0.30f, 0.70f, 300, 0.70f, 0.07f, 0.12f, 0.10f, 0.020f, 0.03f, 0.00f, 0.10f, 0.10f, 0.20f, 0.40f, 0.00f), 1, 1, 0.3f), "Add-ons" },
-            { "Walk Reese",        "Turnaround Walk", ch (make (0.80f, 0.75f, 0.50f, 0.30f, 0.35f, 380, 0.40f, 0.30f, 0.80f, 0.80f, 0.040f, 0.05f, 0.00f, 0.10f, 0.00f, 0.20f, 0.40f, 0.00f), 5, 3, 0.45f, 0.0f, 0.08f, 0.3f), "Add-ons" },
-            { "Echo Sync",         "Doppel Echo",     ch (make (0.65f, 0.85f, 0.55f, 0.30f, 0.50f, 420, 0.60f, 0.12f, 0.20f, 0.25f, 0.020f, 0.03f, 0.00f, 0.10f, 0.10f, 0.20f, 0.40f, 0.00f), 3, 4, 0.5f, 0.0f, 0.08f, 0.5f), "Add-ons" },
-            { "Halbton Zucker",    "Halbton Zucken",  ch (make (0.70f, 0.80f, 0.55f, 0.35f, 0.55f, 380, 0.60f, 0.08f, 0.15f, 0.20f, 0.020f, 0.03f, 0.40f, 0.20f, 0.15f, 0.20f, 0.40f, 0.00f), 1, 3, 0.85f, 0.0f, 0.08f, 0.4f), "Add-ons" },
+            { "Stab Ice",          "Ice Stoss",       ch (make (0.50f, 0.90f, 0.70f, 0.30f, 0.55f, 450, 0.70f, 0.10f, 0.18f, 0.20f, 0.030f, 0.04f, 0.50f, 0.25f, 0.10f, 0.20f, 0.40f, 0.00f, 0.5f, 1), 1, 1, 0.6f, 0.0f, 0.08f, 0.7f, 0.45f), "Add-ons" },
+            { "Fill Knurr",        "Fill Abwaerts",   ch (make (0.70f, 0.80f, 0.60f, 0.30f, 0.50f, 380, 0.55f, 0.12f, 0.25f, 0.35f, 0.020f, 0.04f, 0.60f, 0.25f, 0.10f, 0.20f, 0.40f, 0.00f), 3, 0, 0.7f, 0.0f, 0.08f, 0.0f, 0.6f), "Add-ons" },
+            { "Oktav Plopp",       "Oktav Pop",       ch (make (0.60f, 0.80f, 0.45f, 0.30f, 0.60f, 400, 0.75f, 0.06f, 0.12f, 0.10f, 0.020f, 0.03f, 0.20f, 0.15f, 0.30f, 0.20f, 0.40f, 0.00f, 0.5f, 1), 4, 1, 0.5f, 12.0f, 0.03f, 0.0f, 0.35f), "Add-ons" },
+            { "Rise Slide",        "Slide Hoch",      ch (make (0.80f, 0.75f, 0.55f, 0.30f, 0.60f, 320, 0.40f, 0.40f, 1.00f, 0.90f, 0.040f, 0.12f, 0.30f, 0.20f, 0.00f, 0.20f), 5, 0, 0.6f, 0.0f, 0.08f, 0.0f, 0.5f), "Add-ons" },
+            { "Fall Slide",        "Pitch Fall",      ch (make (0.80f, 0.75f, 0.55f, 0.30f, 0.55f, 340, 0.45f, 0.40f, 1.00f, 0.90f, 0.040f, 0.10f, 0.40f, 0.20f, 0.00f, 0.20f), 2, 2, 0.5f, 0.0f, 0.08f, 0.0f, 0.65f), "Add-ons" },
+            { "Takt 8 Breaker",    "Takt 8 Breaker",  ch (make (0.80f, 0.75f, 0.70f, 0.40f, 0.50f, 330, 0.55f, 0.08f, 0.15f, 0.20f, 0.020f, 0.03f, 0.50f, 0.20f, 0.20f, 0.20f, 0.40f, 0.00f), 0, 5, 0.3f, 0.0f, 0.08f, 0.0f, 0.7f), "Add-ons" },
+            { "Roll In",           "Roll Ins",        ch (make (0.85f, 0.65f, 0.50f, 0.40f, 0.45f, 300, 0.60f, 0.07f, 0.12f, 0.15f, 0.015f, 0.03f, 0.30f, 0.15f, 0.15f, 0.20f, 0.40f, 0.00f), 0, 4, 0.3f, 0.0f, 0.08f, 0.0f, 0.5f), "Add-ons" },
+            { "Detroit Dreck",     "Detroit Eins",    ch (make (0.75f, 0.90f, 0.90f, 0.25f, 0.55f, 420, 0.55f, 0.16f, 0.35f, 0.40f, 0.030f, 0.03f, 0.80f, 0.35f, 0.25f, 0.40f, 0.40f, 0.00f), 2, 2, 0.65f, 0.0f, 0.08f, 0.0f, 0.9f), "Add-ons" },
+            { "Eins Dreck",        "Dreck auf die Eins", ch (make (0.80f, 0.85f, 0.85f, 0.20f, 0.50f, 380, 0.60f, 0.20f, 0.45f, 0.50f, 0.040f, 0.03f, 0.70f, 0.30f, 0.35f, 0.40f, 0.40f, 0.00f), 0, 0, 0.3f, 7.0f, 0.04f, 0.0f, 0.85f), "Add-ons" },
+            { "Zwischenraum Knurr","Zwischenraum",    ch (make (0.70f, 0.85f, 0.80f, 0.30f, 0.60f, 400, 0.60f, 0.10f, 0.20f, 0.25f, 0.020f, 0.03f, 0.75f, 0.30f, 0.20f, 0.35f, 0.40f, 0.03f), 3, 2, 0.8f, 0.0f, 0.08f, 0.0f, 0.75f), "Add-ons" },
+            { "Detroit Antwort",   "Eins und Antwort",ch (make (0.75f, 0.85f, 0.85f, 0.25f, 0.55f, 360, 0.55f, 0.14f, 0.30f, 0.35f, 0.030f, 0.03f, 0.85f, 0.35f, 0.25f, 0.40f, 0.40f, 0.00f), 4, 0, 0.8f, 0.0f, 0.08f, 0.0f, 0.7f), "Add-ons" },
+            { "Detroit Stoss",     "Detroit Stoss",   ch (make (0.70f, 0.90f, 0.95f, 0.30f, 0.65f, 440, 0.65f, 0.09f, 0.15f, 0.20f, 0.020f, 0.03f, 0.90f, 0.40f, 0.20f, 0.40f, 0.40f, 0.00f), 2, 1, 0.9f, 0.0f, 0.08f, 0.0f, 0.85f), "Add-ons" },
+            { "Pre-Kick Donk",     "Pre-Kick Stab",   ch (make (0.60f, 0.85f, 0.45f, 0.30f, 0.40f, 500, 0.50f, 0.10f, 0.15f, 0.10f, 0.020f, 0.03f, 0.00f, 0.10f, 0.00f, 0.20f, 0.40f, 0.00f), 4, 1, 0.35f, 24.0f, 0.015f, 0.0f, 0.4f), "Add-ons" },
+            { "Ghost Gummi",       "Ghost Antwort",   ch (make (0.70f, 0.80f, 0.35f, 0.30f, 0.70f, 300, 0.70f, 0.07f, 0.12f, 0.10f, 0.020f, 0.03f, 0.00f, 0.10f, 0.10f, 0.20f, 0.40f, 0.00f), 1, 1, 0.3f, 0.0f, 0.08f, 0.0f, 0.5f), "Add-ons" },
+            { "Walk Reese",        "Turnaround Walk", ch (make (0.80f, 0.75f, 0.50f, 0.30f, 0.35f, 380, 0.40f, 0.30f, 0.80f, 0.80f, 0.040f, 0.05f, 0.00f, 0.10f, 0.00f, 0.20f, 0.40f, 0.00f), 5, 3, 0.45f, 0.0f, 0.08f, 0.3f, 0.55f), "Add-ons" },
+            { "Echo Sync",         "Doppel Echo",     ch (make (0.65f, 0.85f, 0.55f, 0.30f, 0.50f, 420, 0.60f, 0.12f, 0.20f, 0.25f, 0.020f, 0.03f, 0.00f, 0.10f, 0.10f, 0.20f, 0.40f, 0.00f), 3, 4, 0.5f, 0.0f, 0.08f, 0.5f, 0.6f), "Add-ons" },
+            { "Halbton Zucker",    "Halbton Zucken",  ch (make (0.70f, 0.80f, 0.55f, 0.35f, 0.55f, 380, 0.60f, 0.08f, 0.15f, 0.20f, 0.020f, 0.03f, 0.40f, 0.20f, 0.15f, 0.20f, 0.40f, 0.00f), 1, 3, 0.85f, 0.0f, 0.08f, 0.4f, 0.55f), "Add-ons" },
         };
         for (size_t i = 0; i < v.size(); ++i)
         {

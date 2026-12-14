@@ -313,7 +313,7 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
         { "punch", "Punch" }, { "drift", "Analog Drift" }, { "subWarm", String::fromUTF8 ("Sub Wärme") },
         { "pumpLen", String::fromUTF8 ("Pump Länge") }, { "swing", "Swing" }, { "volume", "Volume" },
         { "octave", "Oktave MIDI" }, { "farbe", "Farbe" }, { "pitchEnv", "Pitch Env" }, { "pitchDecay", "Pitch Decay" },
-        { "chorus", "Chorus" },
+        { "chorus", "Chorus" }, { "dreck", "Dreck" },
     };
     for (auto& k : knobs) expertItems.push_back (std::make_unique<Knob> (s, k.first, k.second));
     expertItems.push_back (std::make_unique<Choice> (s, "filterType", "FILTER TYP"));

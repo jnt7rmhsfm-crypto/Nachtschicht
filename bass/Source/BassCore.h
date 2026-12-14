@@ -36,6 +36,7 @@ struct Params
     float pitchEnv = 0.0f;     // semitones at note start, decays (negative = rises into the note)
     float pitchDecay = 0.08f;  // seconds
     float chorus = 0.0f;       // chorus on the Biss layer only (sub stays mono)
+    float dreck = 0.0f;        // dirt after the filter: asymmetric clipping, fold-back, bit and sample-rate crush
     float pumpLen = 0.45f;     // beats until the pump is fully back up
     float swing = 0.0f;
     float volumeDb = 0.0f;
@@ -263,6 +264,21 @@ public:
         float c = dec.process (o[0], o[1]);
         float cLp, cHp; hp.tick (c, cLp, cHp);
         c = fastTanh (cHp * (1.0f + p.drive * 1.5f)) * 0.85f;   // post saturation, gives it bite
+        if (p.dreck > 0.001f)
+        {
+            // asymmetric hard drive (even + odd harmonics) and a little fold-back
+            const float g = 1.0f + p.dreck * 9.0f;
+            float y = c * g;
+            y = y + 0.35f * p.dreck * y * y;
+            if (y > 1.0f) y = 2.0f - y; else if (y < -1.0f) y = -2.0f - y;     // fold
+            y = std::clamp (y, -1.0f, 1.0f);
+            // crush: hold samples and reduce bits
+            const float holdLen = 1.0f + p.dreck * p.dreck * 5.0f;
+            if ((crushCount += 1.0f) >= holdLen) { crushCount -= holdLen; const float q = std::exp2 (14.0f - p.dreck * 9.0f); crushHold = std::round (y * q) / q; }
+            const float wet = std::min (1.0f, p.dreck * 1.4f);
+            c = c * (1.0f - wet) + (0.75f * y + 0.25f * crushHold) * wet * 0.8f;
+            float dl, dh; dirtLp.tick (c, dl, dh); c = dl;                    // tame the fizz above ~7 kHz
+        }
         const float catchOut = c * p.biss * 3.4f * (0.7f + 0.3f * velocity);
 
         subOutput = subOut * amp * 0.42f;           // headroom: nothing clips at default settings
@@ -273,6 +289,7 @@ public:
     {
         hp.set (110.0f, sr, 0.6f);
         subLp.set (260.0f, sr, 0.7071f);
+        dirtLp.set (7000.0f, sr, 0.7071f);
         punchCoef = std::exp (-1.0f / (0.018f * sr));
         attackCoef = coef (0.0025f);
     }
@@ -322,7 +339,8 @@ private:
     float sr = 44100.0f;
     ns::AnalogFilter filt;
     HalfBand dec;
-    SVF hp, subLp;
+    SVF hp, subLp, dirtLp;
+    float crushCount = 0, crushHold = 0;
     Stage stage = Idle;
     float amp = 0, fenv = 0, fenvTarget = 0, punchEnv = 0, punchCoef = 0.99f, attackCoef = 0.01f;
     float current = 36, target = 36, velocity = 0.8f;
