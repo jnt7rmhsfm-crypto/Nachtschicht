@@ -31,13 +31,16 @@ struct Params
     int catchOct = 0, subOct = 0;
     // character (in the spirit of the classic analog bass families)
     int model = 0;             // 0 Moog, 1 Juno pulse, 2 MS-20 ring, 3 Sync, 4 FM, 5 Reese
-    int filterType = 0;        // 0 Ladder, 1 Cascade, 2 Bite (Korg 35), 3 SEM (OB), 4 Bandpass, 5 Acid (diode)
+    int filterType = 0;        // 0 Ladder, 1 Cascade, 2 Bite (Korg 35), 3 SEM (OB), 4 Bandpass, 5 Acid (diode), 6 Vokal (talking formants)
     float farbe = 0.3f;        // model colour: pulse width / ring / sync sweep / FM index / reese spread
     float pitchEnv = 0.0f;     // semitones at note start, decays (negative = rises into the note)
     float pitchDecay = 0.08f;  // seconds
     float chorus = 0.0f;       // chorus on the Biss layer only (sub stays mono)
     float dreck = 0.0f;
-    float bissHp = 110.0f;     // high-pass on the Biss layer (lower = the dirt reaches down to the fundamental)        // dirt after the filter: asymmetric clipping, fold-back, bit and sample-rate crush
+    float bissHp = 110.0f;
+    int lfoRate = 0;           // 0 off, 1 = 1/4, 2 = 1/8, 3 = 1/8 triplet, 4 = 1/16, 5 = 1/2 (tempo synced)
+    int lfoShape = 0;          // 0 sine, 1 saw down, 2 smooth square
+    float lfoDepth = 0.0f;     // 0..1 = up to 4 octaves of filter movement     // high-pass on the Biss layer (lower = the dirt reaches down to the fundamental)        // dirt after the filter: asymmetric clipping, fold-back, bit and sample-rate crush
     float pumpLen = 0.45f;     // beats until the pump is fully back up
     float swing = 0.0f;
     float volumeDb = 0.0f;
@@ -88,6 +91,12 @@ struct SVF
         a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2;
     }
     void reset() { ic1 = ic2 = 0; }
+    inline float bandpass (float v0)
+    {
+        const float v3 = v0 - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+        return v1;
+    }
     inline void tick (float v0, float& lp, float& hp)
     {
         const float v3 = v0 - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
@@ -197,7 +206,7 @@ public:
         const float subOut = sLp * p.sub * (0.92f + 0.08f * velocity);
 
         // --- catch layer at 2x ---
-        if (++ctrl >= 8) { ctrl = 0; updateFilter (p, cutoffNorm); }
+        if (++ctrl >= 8) { ctrl = 0; updateFilter (p, cutoffNorm); updatePitchEnvCoef (p); }
         const float cPitch = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f + pitchMod;
         const float inv2 = 1.0f / (sr * 2.0f);
         const float dt1 = mtof (cPitch) * inv2;
@@ -258,8 +267,8 @@ public:
             }
             const float drv = 1.0f + p.drive * 5.0f;
             x = fastTanh (x * drv) * (1.0f / std::sqrt (drv)) * 1.4f;
-            float r = 0.0f;
-            filt.process (x, r);
+            if (vowel) x = (form1.bandpass (x) * 1.4f + form2.bandpass (x) * 1.0f + form3.bandpass (x) * 0.5f) * 1.2f;
+            else { float r = 0.0f; filt.process (x, r); }
             o[k] = x;
         }
         float c = dec.process (o[0], o[1]);
@@ -332,16 +341,37 @@ private:
         oct += p.velFilter * 2.0f * (velocity - 0.75f);                    // accents open the filter
         oct += p.keyTrack * (current - 36.0f) / 12.0f;
         oct += noteCutoffJitter;
+        oct += p.lfoDepth * 4.0f * lfo;                                    // tempo-synced movement
         const float hz = std::clamp (p.fBase * 1.7f * std::exp2 (oct), 25.0f, 18000.0f);
+        vowel = p.filterType == 6;
+        if (vowel)
+        {
+            // morph u - o - a - e - i with the cutoff (formant frequencies of a male voice)
+            static constexpr float F1[] { 300, 450, 750, 500, 300 }, F2[] { 870, 800, 1250, 1750, 2200 }, F3[] { 2240, 2830, 2600, 2500, 2900 };
+            const float t = std::clamp (std::log2 (hz / 120.0f) / 6.0f, 0.0f, 0.999f) * 4.0f;
+            const int i = (int) t; const float f = t - (float) i;
+            auto lerp = [&] (const float* a) { return a[i] + (a[i + 1] - a[i]) * f; };
+            const float q = 3.0f + p.reso * 9.0f;
+            form1.set (lerp (F1), sr * 2.0f, q); form2.set (lerp (F2), sr * 2.0f, q); form3.set (lerp (F3), sr * 2.0f, q * 1.5f);
+            return;
+        }
         static constexpr int types[] { 4, 7, 8, 6, 2, 5 };   // Ladder, Cascade (clean LP24), Bite (Korg 35), SEM (OB), Bandpass, Acid (diode)
         filt.setParams (types[std::clamp (p.filterType, 0, 5)], hz, p.reso * 0.92f);
+    }
+
+    void updatePitchEnvCoef (const Params& p)
+    {
         penvCoef = std::exp (-1.0f / (std::max (p.pitchDecay, 0.005f) * sr));
     }
 
     float sr = 44100.0f;
     ns::AnalogFilter filt;
     HalfBand dec;
-    SVF hp, subLp, dirtLp;
+    SVF hp, subLp, dirtLp, form1, form2, form3;
+    bool vowel = false;
+public:
+    float lfo = 0.0f;          // set by the engine each sample (-1..1, tempo synced)
+private:
     float crushCount = 0, crushHold = 0, lastHp = 110.0f;
     Stage stage = Idle;
     float amp = 0, fenv = 0, fenvTarget = 0, punchEnv = 0, punchCoef = 0.99f, attackCoef = 0.01f;
@@ -455,6 +485,17 @@ public:
 
             // ---- audio ----
             cutoffSmooth += (p.cutoff - cutoffSmooth) * cutoffCoef;
+            if (p.lfoRate > 0 && p.lfoDepth > 0.0f)
+            {
+                static constexpr double beatsPerCycle[] { 1.0, 1.0, 0.5, 1.0 / 3.0, 0.25, 2.0 };
+                const double cyc = ppq / beatsPerCycle[std::clamp (p.lfoRate, 0, 5)];
+                const float ph = (float) (cyc - std::floor (cyc));
+                float v = p.lfoShape == 1 ? 1.0f - 2.0f * ph
+                        : p.lfoShape == 2 ? fastTanh (std::sin (twoPi * ph) * 4.0f)
+                        : std::sin (twoPi * ph);
+                voice.lfo = v;
+            }
+            else voice.lfo = 0.0f;
             float subS, catchS;
             voice.render (p, cutoffSmooth, subS, catchS);
             float cl = catchS, cr = catchS;
