@@ -94,7 +94,7 @@ private:
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };
     juce::TextButton modePattern { "PATTERN" }, modeMidi { "MIDI SPIELEN" }, play { "PLAY" }, expert { "EXPERTE" };
     juce::TextButton prevLine { "<" }, nextLine { ">" };
-    nbui::Choice line, key;
+    nbui::Choice line, key, model;
     nbui::PatternView patternView;
     nbui::Knob kSub, kBiss, kCutoff, kDrive, kPump;
     std::vector<std::unique_ptr<juce::Component>> expertItems;

@@ -26,3 +26,10 @@ Lizenz: GPL-3.0 (wegen der Surge-XT-Filter).
 - **53 Basslinien** in drei Gruppen: Tech House, Groovy und **Add-ons**. Add-ons spielen nur ab und zu, zum Beispiel ein dreckiger Detroit-Bass auf der Eins, Fills, Pre-Kick-Stöße, Slides oder ein Breaker in Takt 8. Leg sie als zweite Nachtbass-Instanz über deinen Hauptbass.
 - **38 Presets**, gruppiert nach Tech House, Groovy und Add-ons. Neu sind Bass-House-Sounds im Stil von Volacs „Like Ice“: der Bass rollt direkt nach der Kick, kurz vor der nächsten Kick kommt ein Stoß.
 - **MIDI-Paket** in `midi/`: alle Linien als .mid in A-Moll, 8 Takte, zum Reinziehen in FL (`tools/midipack.py`).
+
+## v3: Charakter (inspiriert von den klassischen Analog-Bass-Familien)
+
+- **Charakter:** Moog (fett), Juno (Pulswelle + Chorus, Chicago-House), MS-20 (Ring-Modulation, dreckig), Sync (Sync-Sweep), FM (zwei Operatoren) und Reese (drei verstimmte Saws).
+- **Filter Typ:** Ladder, Cascade, Bite (Korg 35), SEM (OB), Bandpass und Acid (Diode).
+- Neu sind außerdem Farbe, Pitch-Hüllkurve (Drops/Donks) und Chorus nur auf dem Biss (der Sub bleibt mono).
+- Jedes Add-on hat jetzt einen eigenen Charakter.

@@ -62,6 +62,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout NachtbassProcessor::createLa
     pct ("subWarm", "Sub Waerme", 0.25f);
     choice ("catchOct", "Biss Oktave", { "-1", "0", "+1" }, 1);
     choice ("subOct", "Sub Oktave", { "0", "-1" }, 0);
+    choice ("model", "Charakter", { "Moog", "Juno", "MS-20", "Sync", "FM", "Reese" }, 0);
+    choice ("filterType", "Filter Typ", { "Ladder", "Cascade", "Bite", "SEM", "Bandpass", "Acid" }, 0);
+    pct ("farbe", "Farbe", 0.3f);
+    ranged ("pitchEnv", "Pitch Huellkurve", -24.0f, 24.0f, 0.0f, 0.0f, "st");
+    ranged ("pitchDecay", "Pitch Decay", 0.005f, 0.5f, 0.08f, 0.06f, "s");
+    pct ("chorus", "Chorus", 0.0f);
     ranged ("pumpLen", "Pump Laenge", 0.1f, 0.9f, 0.45f, 0.0f, "Beat");
     ranged ("swing", "Swing", 0.0f, 0.6f, 0.03f, 0.0f, "");
     ranged ("volume", "Volume", -24.0f, 6.0f, 0.0f, 0.0f, "dB");
@@ -105,6 +111,8 @@ nb::Params NachtbassProcessor::readParams() const
     p.glide = raw ("glide"); p.wave = raw ("wave"); p.detune = raw ("detune"); p.punch = raw ("punch");
     p.drift = raw ("drift"); p.subWarm = raw ("subWarm");
     p.catchOct = (int) raw ("catchOct") - 1; p.subOct = -(int) raw ("subOct");
+    p.model = (int) raw ("model"); p.filterType = (int) raw ("filterType"); p.farbe = raw ("farbe");
+    p.pitchEnv = raw ("pitchEnv"); p.pitchDecay = raw ("pitchDecay"); p.chorus = raw ("chorus");
     p.pumpLen = raw ("pumpLen"); p.swing = raw ("swing"); p.volumeDb = raw ("volume");
     const auto& ps = nb::presets();
     p.trimDb = ps[(size_t) juce::jlimit (0, (int) ps.size() - 1, presetIndex.load())].p.trimDb;
@@ -193,6 +201,8 @@ void NachtbassProcessor::loadPreset (int index)
     setParam ("glide", p.glide); setParam ("wave", p.wave); setParam ("detune", p.detune); setParam ("punch", p.punch);
     setParam ("drift", p.drift); setParam ("subWarm", p.subWarm);
     setParam ("catchOct", (float) (p.catchOct + 1)); setParam ("subOct", (float) -p.subOct);
+    setParam ("model", (float) p.model); setParam ("filterType", (float) p.filterType); setParam ("farbe", p.farbe);
+    setParam ("pitchEnv", p.pitchEnv); setParam ("pitchDecay", p.pitchDecay); setParam ("chorus", p.chorus);
     setParam ("pumpLen", p.pumpLen); setParam ("swing", p.swing);
     setParam ("line", (float) ps[(size_t) index].line);
     presetIndex = index;

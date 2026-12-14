@@ -29,6 +29,13 @@ struct Params
     float aDecay = 0.6f, aSustain = 0.8f, aRelease = 0.03f;
     float glide = 0.06f, wave = 0.0f, detune = 0.15f, punch = 0.2f, drift = 0.3f, subWarm = 0.2f;
     int catchOct = 0, subOct = 0;
+    // character (in the spirit of the classic analog bass families)
+    int model = 0;             // 0 Moog, 1 Juno pulse, 2 MS-20 ring, 3 Sync, 4 FM, 5 Reese
+    int filterType = 0;        // 0 Ladder, 1 Cascade, 2 Bite (Korg 35), 3 SEM (OB), 4 Bandpass, 5 Acid (diode)
+    float farbe = 0.3f;        // model colour: pulse width / ring / sync sweep / FM index / reese spread
+    float pitchEnv = 0.0f;     // semitones at note start, decays (negative = rises into the note)
+    float pitchDecay = 0.08f;  // seconds
+    float chorus = 0.0f;       // chorus on the Biss layer only (sub stays mono)
     float pumpLen = 0.45f;     // beats until the pump is fully back up
     float swing = 0.0f;
     float volumeDb = 0.0f;
@@ -131,12 +138,13 @@ public:
         if (! sounding)
         {
             subPhase = 0.0f;              // start the sine at its zero crossing: no click
-            ph1 = 0.0f; ph2 = 0.37f;
+            ph1 = 0.0f; ph2 = 0.37f; ph3 = 0.71f;
             dec.reset();
         }
         stage = Attack;                   // envelopes restart from where they are
         fenvTarget = 1.0f;
         punchEnv = 1.0f;
+        penv = 1.0f;
         noteCutoffJitter = (rand01() - 0.5f) * p.drift * 0.35f;
     }
 
@@ -149,10 +157,11 @@ public:
 
     bool isActive() const { return stage != Idle; }
 
-    /** Renders one sample. Returns mono. pump is the sidechain gain. */
-    inline float render (const Params& p, float cutoffNorm)
+    /** Renders one sample: the sub and the Biss layer separately (the engine adds chorus to Biss only). */
+    inline void render (const Params& p, float cutoffNorm, float& subOutput, float& catchOutput)
     {
-        if (stage == Idle) return 0.0f;
+        subOutput = catchOutput = 0.0f;
+        if (stage == Idle) return;
 
         // --- envelopes (per sample, all exponential with short minimums: no clicks) ---
         const float atk = attackCoef;
@@ -161,13 +170,15 @@ public:
             case Attack:  amp += (1.25f - amp) * atk; if (amp >= 1.0f) { amp = 1.0f; stage = Decay; } break;
             case Decay:   amp += (p.aSustain - amp) * coef (p.aDecay * 0.3f); break;
             case Release: amp += (0.0f - amp) * coef (std::max (p.aRelease, 0.006f) * 0.3f);
-                          if (amp < 1.0e-5f) { amp = 0; stage = Idle; return 0.0f; } break;
+                          if (amp < 1.0e-5f) { amp = 0; stage = Idle; return; } break;
             default: break;
         }
         // filter env: 1.5 ms rise, then decays
         if (fenvTarget > 0.5f) { fenv += (1.05f - fenv) * coef (0.0015f); if (fenv >= 1.0f) { fenv = 1.0f; fenvTarget = 0.0f; } }
         else fenv += (0.0f - fenv) * coef (p.fDecay * 0.3f);
         punchEnv *= punchCoef;
+        penv *= penvCoef;
+        const float pitchMod = p.pitchEnv * penv;
 
         // --- pitch ---
         if (glideActive) { current += (target - current) * coef (std::max (p.glide, 0.005f) * 0.3f); if (std::abs (target - current) < 0.001f) { current = target; glideActive = false; } }
@@ -175,7 +186,7 @@ public:
         driftState += ((rand01() - 0.5f) * 2.0f - driftState) * 0.00005f;
 
         // --- sub: pure sine, filter never touches it ---
-        const float subPitch = current + 12.0f * (float) p.subOct + p.punch * 12.0f * punchEnv;
+        const float subPitch = current + 12.0f * (float) p.subOct + p.punch * 12.0f * punchEnv + pitchMod;
         const float subHz = mtof (subPitch);
         subPhase += subHz / sr; if (subPhase >= 1.0f) subPhase -= 1.0f;
         float s = std::sin (twoPi * subPhase);
@@ -185,15 +196,64 @@ public:
 
         // --- catch layer at 2x ---
         if (++ctrl >= 8) { ctrl = 0; updateFilter (p, cutoffNorm); }
-        const float cPitch = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f;
-        const float dt1 = mtof (cPitch) / (sr * 2.0f);
-        const float dt2 = mtof (cPitch + p.detune * 0.18f + driftState * p.drift * 0.05f) / (sr * 2.0f);
+        const float cPitch = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f + pitchMod;
+        const float inv2 = 1.0f / (sr * 2.0f);
+        const float dt1 = mtof (cPitch) * inv2;
+        const float dt2 = mtof (cPitch + p.detune * 0.18f + driftState * p.drift * 0.05f) * inv2;
         float o[2];
         for (int k = 0; k < 2; ++k)
         {
-            float a = osc (ph1, dt1, p.wave), b = osc (ph2, dt2, p.wave);
-            float x = a + b * p.detune * 0.9f;
-            x *= 0.6f;
+            float x = 0.0f;
+            switch (p.model)
+            {
+                default:
+                case 0:   // Moog: fat saw/square stack
+                {
+                    float a = osc (ph1, dt1, p.wave), b = osc (ph2, dt2, p.wave);
+                    x = (a + b * p.detune * 0.9f) * 0.6f;
+                    break;
+                }
+                case 1:   // Juno: one pulse, slow PWM (chorus comes after the filter)
+                {
+                    pwmPhase += 0.6f * inv2; if (pwmPhase >= 1.0f) pwmPhase -= 1.0f;
+                    const float pw = std::clamp (0.5f - p.farbe * 0.42f + 0.06f * std::sin (twoPi * pwmPhase) * p.farbe, 0.06f, 0.5f);
+                    x = pulse (ph1, dt1, pw) * 0.75f + osc (ph2, dt2, 0.0f) * p.detune * 0.3f;
+                    break;
+                }
+                case 2:   // MS-20: saw against a square, ring modulated: dirty, metallic
+                {
+                    const float a = osc (ph1, dt1, 0.0f);
+                    const float b = pulse (ph2, dt2 * (1.0f + p.farbe * 0.5f), 0.5f);
+                    x = (a * (1.0f - 0.6f * p.farbe) + a * b * p.farbe * 1.3f + b * 0.25f) * 0.7f;
+                    break;
+                }
+                case 3:   // Sync: slave saw reset by the master, swept by the filter envelope
+                {
+                    const float ratio = 1.0f + p.farbe * 4.0f * (0.25f + 0.75f * fenv);
+                    ph1 += dt1;
+                    if (ph1 >= 1.0f) { ph1 -= 1.0f; ph2 = ph1 * ratio; }
+                    else ph2 += dt1 * ratio;
+                    while (ph2 >= 1.0f) ph2 -= 1.0f;
+                    const float dts = dt1 * ratio;
+                    x = (2.0f * ph2 - 1.0f - polyBlep (ph2, dts)) * 0.65f;
+                    break;
+                }
+                case 4:   // FM: two-operator bass, index follows the filter envelope
+                {
+                    ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                    ph2 += dt1 * 2.0f; if (ph2 >= 1.0f) ph2 -= 1.0f;
+                    const float index = p.farbe * 3.5f * (0.2f + 0.8f * fenv);
+                    x = std::sin (twoPi * ph1 + index * std::sin (twoPi * ph2)) * 0.8f;
+                    break;
+                }
+                case 5:   // Reese: three detuned saws beating against each other
+                {
+                    const float d = 0.003f + p.farbe * 0.018f;
+                    const float a = osc (ph1, dt1, p.wave), b = osc (ph2, dt1 * (1.0f + d), p.wave), c3 = osc (ph3, dt1 * (1.0f - d * 0.8f), p.wave);
+                    x = (a + b + c3) * 0.38f;
+                    break;
+                }
+            }
             const float drv = 1.0f + p.drive * 5.0f;
             x = fastTanh (x * drv) * (1.0f / std::sqrt (drv)) * 1.4f;
             float r = 0.0f;
@@ -205,7 +265,8 @@ public:
         c = fastTanh (cHp * (1.0f + p.drive * 1.5f)) * 0.85f;   // post saturation, gives it bite
         const float catchOut = c * p.biss * 3.4f * (0.7f + 0.3f * velocity);
 
-        return (subOut + catchOut) * amp * 0.42f;   // headroom: nothing clips at default settings
+        subOutput = subOut * amp * 0.42f;           // headroom: nothing clips at default settings
+        catchOutput = catchOut * amp * 0.42f;
     }
 
     void setRateDependent()
@@ -236,6 +297,15 @@ private:
         return saw * (1.0f - wave) + sq * wave * 0.8f;
     }
 
+    static inline float pulse (float& ph, float dt, float pw)
+    {
+        ph += dt; if (ph >= 1.0f) ph -= 1.0f;
+        float ph2 = ph + pw; if (ph2 >= 1.0f) ph2 -= 1.0f;
+        const float a = 2.0f * ph - 1.0f - polyBlep (ph, dt);
+        const float b = 2.0f * ph2 - 1.0f - polyBlep (ph2, dt);
+        return (a - b) + (2.0f * pw - 1.0f) * 0.0f;
+    }
+
     void updateFilter (const Params& p, float cutoffNorm)
     {
         float oct = (cutoffNorm - 0.5f) * 8.0f;                              // Cutoff: +-4 octaves around the preset's base
@@ -244,7 +314,9 @@ private:
         oct += p.keyTrack * (current - 36.0f) / 12.0f;
         oct += noteCutoffJitter;
         const float hz = std::clamp (p.fBase * 1.7f * std::exp2 (oct), 25.0f, 18000.0f);
-        filt.setParams (4, hz, p.reso * 0.92f);
+        static constexpr int types[] { 4, 7, 8, 6, 2, 5 };   // Ladder, Cascade (clean LP24), Bite (Korg 35), SEM (OB), Bandpass, Acid (diode)
+        filt.setParams (types[std::clamp (p.filterType, 0, 5)], hz, p.reso * 0.92f);
+        penvCoef = std::exp (-1.0f / (std::max (p.pitchDecay, 0.005f) * sr));
     }
 
     float sr = 44100.0f;
@@ -255,7 +327,7 @@ private:
     float amp = 0, fenv = 0, fenvTarget = 0, punchEnv = 0, punchCoef = 0.99f, attackCoef = 0.01f;
     float current = 36, target = 36, velocity = 0.8f;
     bool glideActive = false;
-    float subPhase = 0, ph1 = 0, ph2 = 0.37f, driftState = 0, noteCutoffJitter = 0;
+    float subPhase = 0, ph1 = 0, ph2 = 0.37f, ph3 = 0.71f, pwmPhase = 0, penv = 0, penvCoef = 0.999f, driftState = 0, noteCutoffJitter = 0;
     int ctrl = 0, currentId = -1;
     uint32_t seed = 12345u;
 };
@@ -272,6 +344,29 @@ struct Transport
 
 enum class Mode { Pattern = 0, Midi = 1 };
 enum class Start { Note = 0, Transport = 1 };
+
+/** Small stereo chorus for the Biss layer (two modulated taps, Juno style). */
+struct Chorus
+{
+    std::array<float, 4096> buf {};
+    int pos = 0; float phase = 0;
+    inline void process (float in, float& l, float& r, float mix, float sr)
+    {
+        buf[(size_t) pos] = in;
+        phase += 0.5f / sr; if (phase >= 1.0f) phase -= 1.0f;
+        const float tri = 4.0f * std::abs (phase - 0.5f) - 1.0f;
+        auto tap = [&] (float ms)
+        {
+            float rp = (float) pos - ms * 0.001f * sr; while (rp < 0) rp += 4096.0f;
+            const int i0 = (int) rp; const float f = rp - (float) i0;
+            return buf[(size_t) i0] + f * (buf[(size_t) ((i0 + 1) & 4095)] - buf[(size_t) i0]);
+        };
+        const float wl = tap (6.0f + 2.0f * tri), wr = tap (6.0f - 2.0f * tri);
+        pos = (pos + 1) & 4095;
+        l = in * (1.0f - 0.4f * mix) + wl * mix * 0.8f;
+        r = in * (1.0f - 0.4f * mix) + wr * mix * 0.8f;
+    }
+};
 
 class Engine
 {
@@ -340,7 +435,12 @@ public:
 
             // ---- audio ----
             cutoffSmooth += (p.cutoff - cutoffSmooth) * cutoffCoef;
-            float x = voice.render (p, cutoffSmooth);
+            float subS, catchS;
+            voice.render (p, cutoffSmooth, subS, catchS);
+            float cl = catchS, cr = catchS;
+            if (p.chorus > 0.001f) chorus.process (catchS, cl, cr, p.chorus, sr);
+            float x = subS + 0.5f * (cl + cr);
+            const float side = 0.5f * (cl - cr);
 
             // tempo-synced pump (runs on the song grid, or free when nothing plays)
             const double beatPos = ppq;
@@ -357,9 +457,9 @@ public:
 
             // DC block + gain + gentle safety clip
             const float y = x - dcX + 0.9995f * dcY; dcX = x; dcY = y;
-            float o = y * outGain;
-            if (std::abs (o) > 0.8f) o = (o > 0 ? 1.0f : -1.0f) * (0.8f + 0.2f * fastTanh ((std::abs (o) - 0.8f) * 5.0f));
-            outL[i] = o; outR[i] = o;   // bass stays mono
+            auto clip = [] (float o) { return std::abs (o) > 0.8f ? (o > 0 ? 1.0f : -1.0f) * (0.8f + 0.2f * fastTanh ((std::abs (o) - 0.8f) * 5.0f)) : o; };
+            const float m = y * outGain, sd = side * pumpGain * outGain;
+            outL[i] = clip (m + sd); outR[i] = clip (m - sd);   // sub mono; only a chorused Biss gets width
         }
         currentStep = seqWasOn ? (int) (lastStepDone % Pattern::steps + Pattern::steps) % Pattern::steps : -1;
     }
@@ -442,6 +542,7 @@ private:
 
     float sr = 44100.0f;
     Voice voice;
+    Chorus chorus;
     const Pattern* pattern = nullptr;
     std::vector<int> heldMidi, triggers;
     std::vector<Pending> pending;

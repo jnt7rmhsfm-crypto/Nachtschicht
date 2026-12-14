@@ -100,6 +100,7 @@ Knob::Knob (AudioProcessorValueTreeState& s, const String& id, const String& tex
         if (unit == "s")  return v < 1.0 ? String ((int) std::round (v * 1000.0)) + " ms" : String (v, 2) + " s";
         if (unit == "dB") return String (v, 1) + " dB";
         if (unit == "Beat") return String (v, 2) + " Beat";
+        if (unit == "st") return (v > 0 ? "+" : "") + String (v, 1) + " st";
         if (unit == "%" || (range.start == 0.0f && range.end == 1.0f)) return String ((int) std::round (v * 100.0)) + " %";
         return String (v, 2);
     };
@@ -259,7 +260,7 @@ using namespace nbui;
 
 NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
     : AudioProcessorEditor (p), proc (p),
-      line (p.apvts, "line", "BASSLINIE"), key (p.apvts, "key", "TONART"),
+      line (p.apvts, "line", "BASSLINIE"), key (p.apvts, "key", "TONART"), model (p.apvts, "model", "CHARAKTER"),
       patternView (p),
       kSub (p.apvts, "sub", "SUB", true), kBiss (p.apvts, "biss", "BISS", true), kCutoff (p.apvts, "cutoff", "CUTOFF", true),
       kDrive (p.apvts, "drive", "DRIVE", true), kPump (p.apvts, "pump", "PUMP", true),
@@ -293,7 +294,7 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
     expert.onClick = [this] { proc.expertView = ! proc.expertView; showPage(); };
 
     for (auto* c : std::initializer_list<Component*> { &presetBox, &prevPreset, &nextPreset, &modePattern, &modeMidi, &play, &expert,
-                                                        &prevLine, &nextLine, &line, &key, &patternView,
+                                                        &prevLine, &nextLine, &line, &key, &model, &patternView,
                                                         &kSub, &kBiss, &kCutoff, &kDrive, &kPump, &midiTile, &wavTile, &hint })
         addAndMakeVisible (c);
 
@@ -311,9 +312,11 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
         { "glide", "Glide" }, { "wave", "Saw > Square" }, { "detune", "Detune" },
         { "punch", "Punch" }, { "drift", "Analog Drift" }, { "subWarm", String::fromUTF8 ("Sub Wärme") },
         { "pumpLen", String::fromUTF8 ("Pump Länge") }, { "swing", "Swing" }, { "volume", "Volume" },
-        { "octave", "Oktave MIDI" },
+        { "octave", "Oktave MIDI" }, { "farbe", "Farbe" }, { "pitchEnv", "Pitch Env" }, { "pitchDecay", "Pitch Decay" },
+        { "chorus", "Chorus" },
     };
     for (auto& k : knobs) expertItems.push_back (std::make_unique<Knob> (s, k.first, k.second));
+    expertItems.push_back (std::make_unique<Choice> (s, "filterType", "FILTER TYP"));
     expertItems.push_back (std::make_unique<Choice> (s, "catchOct", "BISS OKTAVE"));
     expertItems.push_back (std::make_unique<Choice> (s, "subOct", "SUB OKTAVE"));
     expertItems.push_back (std::make_unique<Choice> (s, "start", "START (PATTERN)"));
@@ -364,15 +367,18 @@ void NachtbassEditor::resized()
     row.removeFromLeft (4);
     modeMidi.setBounds (row.removeFromLeft (120).withTrimmedTop (17));
     row.removeFromLeft (16);
-    auto lr = row.removeFromLeft (250);
+    auto lr = row.removeFromLeft (215);
     nextLine.setBounds (lr.removeFromRight (28).withTrimmedTop (17));
     lr.removeFromRight (4);
     prevLine.setBounds (lr.removeFromRight (28).withTrimmedTop (17));
     lr.removeFromRight (4);
     line.setBounds (lr);
     row.removeFromLeft (12);
-    key.setBounds (row.removeFromLeft (70));
-    play.setBounds (row.removeFromRight (90).withTrimmedTop (17));
+    key.setBounds (row.removeFromLeft (64));
+    play.setBounds (row.removeFromRight (70).withTrimmedTop (17));
+    row.removeFromLeft (10);
+    row.removeFromRight (10);
+    model.setBounds (row);
 
     auto bottom = r.removeFromBottom (86);
     bottom.removeFromBottom (14);
@@ -397,7 +403,7 @@ void NachtbassEditor::resized()
     }
     else
     {
-        const int cols = 8, rows = 3;
+        const int cols = 8, rows = 4;
         const int cw = r.getWidth() / cols, rh = r.getHeight() / rows;
         for (size_t i = 0; i < expertItems.size(); ++i)
         {

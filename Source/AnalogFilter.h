@@ -23,6 +23,8 @@ public:
             case 3:  type = fut_hp12;          sub = st_Standard; break;
             case 4:  type = fut_vintageladder; sub = (FilterSubType) st_vintage_type3_compensated; break;
             case 5:  type = fut_diode;         sub = (FilterSubType) st_diode_18dB; break;
+            case 7:  type = fut_lpmoog;        sub = (FilterSubType) 3; break;                             // used by NACHTBASS
+            case 8:  type = fut_k35_lp;        sub = (FilterSubType) 3; break;                     // Korg 35 (MS-20), heavy saturation
             default: type = fut_obxd_4pole;    sub = (FilterSubType) st_obxd4pole_24dB; break;
         }
     }
