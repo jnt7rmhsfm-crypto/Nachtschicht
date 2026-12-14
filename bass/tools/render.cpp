@@ -65,7 +65,7 @@ int main (int argc, char** argv)
             tr.ppq = pos * bpm / 60.0 / sr;
             tr.running = pos < total - sr / 2;
             if (sweep) p.cutoff = 0.15f + 0.8f * (float) pos / total; else p.cutoff = cutoff;
-            e.process (&L[(size_t) pos], &R[(size_t) pos], n, p, tr, none, nb::Mode::Pattern, nb::Start::Transport, 9, 0, false);
+            e.process (&L[(size_t) pos], &R[(size_t) pos], n, p, tr, none, nb::Mode::Pattern, nb::Start::Transport, getenv ("NB_KEY") ? atoi (getenv ("NB_KEY")) : 9, 0, false);
         }
         long cntActive = 0;
         for (int b0 = 0; b0 + 2048 <= total; b0 += 2048) { double e = 0; for (int i = b0; i < b0 + 2048; ++i) e += L[i] * L[i]; if (e / 2048 > 1e-5) { sum += e; cntActive += 2048; } }

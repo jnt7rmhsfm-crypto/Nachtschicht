@@ -69,6 +69,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NachtbassProcessor::createLa
     ranged ("pitchDecay", "Pitch Decay", 0.005f, 0.5f, 0.08f, 0.06f, "s");
     pct ("chorus", "Chorus", 0.0f);
     pct ("dreck", "Dreck", 0.0f);
+    ranged ("bissHp", "Biss Low Cut", 30.0f, 300.0f, 110.0f, 100.0f, "Hz");
     ranged ("pumpLen", "Pump Laenge", 0.1f, 0.9f, 0.45f, 0.0f, "Beat");
     ranged ("swing", "Swing", 0.0f, 0.6f, 0.03f, 0.0f, "");
     ranged ("volume", "Volume", -24.0f, 6.0f, 0.0f, 0.0f, "dB");
@@ -113,7 +114,7 @@ nb::Params NachtbassProcessor::readParams() const
     p.drift = raw ("drift"); p.subWarm = raw ("subWarm");
     p.catchOct = (int) raw ("catchOct") - 1; p.subOct = -(int) raw ("subOct");
     p.model = (int) raw ("model"); p.filterType = (int) raw ("filterType"); p.farbe = raw ("farbe");
-    p.pitchEnv = raw ("pitchEnv"); p.pitchDecay = raw ("pitchDecay"); p.chorus = raw ("chorus"); p.dreck = raw ("dreck");
+    p.pitchEnv = raw ("pitchEnv"); p.pitchDecay = raw ("pitchDecay"); p.chorus = raw ("chorus"); p.dreck = raw ("dreck"); p.bissHp = raw ("bissHp");
     p.pumpLen = raw ("pumpLen"); p.swing = raw ("swing"); p.volumeDb = raw ("volume");
     const auto& ps = nb::presets();
     p.trimDb = ps[(size_t) juce::jlimit (0, (int) ps.size() - 1, presetIndex.load())].p.trimDb;
@@ -203,7 +204,7 @@ void NachtbassProcessor::loadPreset (int index)
     setParam ("drift", p.drift); setParam ("subWarm", p.subWarm);
     setParam ("catchOct", (float) (p.catchOct + 1)); setParam ("subOct", (float) -p.subOct);
     setParam ("model", (float) p.model); setParam ("filterType", (float) p.filterType); setParam ("farbe", p.farbe);
-    setParam ("pitchEnv", p.pitchEnv); setParam ("pitchDecay", p.pitchDecay); setParam ("chorus", p.chorus); setParam ("dreck", p.dreck);
+    setParam ("pitchEnv", p.pitchEnv); setParam ("pitchDecay", p.pitchDecay); setParam ("chorus", p.chorus); setParam ("dreck", p.dreck); setParam ("bissHp", p.bissHp);
     setParam ("pumpLen", p.pumpLen); setParam ("swing", p.swing);
     setParam ("line", (float) ps[(size_t) index].line);
     presetIndex = index;

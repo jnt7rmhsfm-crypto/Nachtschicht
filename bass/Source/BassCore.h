@@ -36,7 +36,8 @@ struct Params
     float pitchEnv = 0.0f;     // semitones at note start, decays (negative = rises into the note)
     float pitchDecay = 0.08f;  // seconds
     float chorus = 0.0f;       // chorus on the Biss layer only (sub stays mono)
-    float dreck = 0.0f;        // dirt after the filter: asymmetric clipping, fold-back, bit and sample-rate crush
+    float dreck = 0.0f;
+    float bissHp = 110.0f;     // high-pass on the Biss layer (lower = the dirt reaches down to the fundamental)        // dirt after the filter: asymmetric clipping, fold-back, bit and sample-rate crush
     float pumpLen = 0.45f;     // beats until the pump is fully back up
     float swing = 0.0f;
     float volumeDb = 0.0f;
@@ -262,6 +263,7 @@ public:
             o[k] = x;
         }
         float c = dec.process (o[0], o[1]);
+        if (p.bissHp != lastHp) { lastHp = p.bissHp; hp.set (p.bissHp, sr, 0.6f); }
         float cLp, cHp; hp.tick (c, cLp, cHp);
         c = fastTanh (cHp * (1.0f + p.drive * 1.5f)) * 0.85f;   // post saturation, gives it bite
         if (p.dreck > 0.001f)
@@ -340,7 +342,7 @@ private:
     ns::AnalogFilter filt;
     HalfBand dec;
     SVF hp, subLp, dirtLp;
-    float crushCount = 0, crushHold = 0;
+    float crushCount = 0, crushHold = 0, lastHp = 110.0f;
     Stage stage = Idle;
     float amp = 0, fenv = 0, fenvTarget = 0, punchEnv = 0, punchCoef = 0.99f, attackCoef = 0.01f;
     float current = 36, target = 36, velocity = 0.8f;

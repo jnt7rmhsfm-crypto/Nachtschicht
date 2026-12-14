@@ -40,9 +40,9 @@ inline Params make (float sub, float biss, float drive, float pump, float reso, 
 }
 
 /** Character: model 0 Moog, 1 Juno, 2 MS-20, 3 Sync, 4 FM, 5 Reese / filter 0 Ladder, 1 Cascade, 2 Bite, 3 SEM, 4 Bandpass, 5 Acid */
-inline Params ch (Params p, int model, int filterType, float farbe, float pitchEnv = 0.0f, float pitchDecay = 0.08f, float chorus = 0.0f, float dreck = 0.0f)
+inline Params ch (Params p, int model, int filterType, float farbe, float pitchEnv = 0.0f, float pitchDecay = 0.08f, float chorus = 0.0f, float dreck = 0.0f, float bissHp = 110.0f)
 {
-    p.dreck = dreck; p.model = model; p.filterType = filterType; p.farbe = farbe; p.pitchEnv = pitchEnv; p.pitchDecay = pitchDecay; p.chorus = chorus;
+    p.dreck = dreck; p.bissHp = bissHp; p.model = model; p.filterType = filterType; p.farbe = farbe; p.pitchEnv = pitchEnv; p.pitchDecay = pitchDecay; p.chorus = chorus;
     return p;
 }
 
@@ -72,6 +72,12 @@ inline const std::vector<Preset>& presets()
             { "Rumble",            "Rumble 16tel",    make (0.90f, 0.45f, 0.40f, 0.70f, 0.30f, 220, 0.40f, 0.06f, 0.12f, 0.15f, 0.015f, 0.03f, 0.10f, 0.10f, 0.20f, 0.25f, 0.50f, 0.00f) },
             { "Tresillo Druck",    "Tresillo Halbton",make (0.85f, 0.65f, 0.50f, 0.55f, 0.40f, 290, 0.45f, 0.20f, 0.70f, 0.75f, 0.030f, 0.05f, 0.35f, 0.20f, 0.15f, 0.25f) },
             { "Pre-Kick Bombe",    "Pre-Kick Stoss",  ch (make (0.85f, 0.75f, 0.60f, 0.45f, 0.50f, 340, 0.60f, 0.09f, 0.20f, 0.30f, 0.020f, 0.04f, 0.50f, 0.20f, 0.35f, 0.20f, 0.40f, 0.00f), 4, 1, 0.45f, 12.0f, 0.02f) },
+
+            // "Beat The Street" style: distorted offbeat sub held into the next kick, dirt reaching down to the fundamental
+            { "Street Dreck",      "Street Offbeat",  ch (make (0.90f, 0.60f, 1.00f, 0.50f, 0.20f, 450, 0.20f, 0.30f, 2.00f, 0.90f, 0.030f, 0.04f, 0.00f, 0.10f, 0.10f, 0.60f, 0.40f, 0.00f), 4, 1, 0.15f, 0.0f, 0.08f, 0.0f, 0.45f, 40.0f) },
+            { "Street Lang",       "Street Lang",     ch (make (0.90f, 0.55f, 1.00f, 0.50f, 0.35f, 300, 0.30f, 0.25f, 2.00f, 0.90f, 0.030f, 0.04f, 0.50f, 0.15f, 0.10f, 0.60f, 0.40f, 0.00f), 0, 2, 0.30f, 0.0f, 0.08f, 0.0f, 0.55f, 45.0f) },
+            { "Street Knurr",      "Street Offbeat",  ch (make (0.85f, 0.65f, 1.00f, 0.50f, 0.40f, 380, 0.35f, 0.20f, 1.50f, 0.85f, 0.030f, 0.04f, 0.00f, 0.10f, 0.15f, 0.60f, 0.40f, 0.00f), 2, 2, 0.40f, 0.0f, 0.08f, 0.0f, 0.60f, 50.0f) },
+            { "Street Rumpel",     "Street Offbeat",  ch (make (0.95f, 0.50f, 0.90f, 0.55f, 0.25f, 350, 0.25f, 0.30f, 2.00f, 0.90f, 0.030f, 0.04f, 0.00f, 0.10f, 0.25f, 0.70f, 0.40f, 0.00f), 5, 1, 0.30f, 0.0f, 0.08f, 0.0f, 0.40f, 45.0f) },
 
             // Groovy
             { "Sonntag Funk",      "Funk Oktave",     ch (make (0.80f, 0.70f, 0.40f, 0.45f, 0.45f, 380, 0.55f, 0.15f, 0.40f, 0.50f, 0.030f, 0.04f, 0.30f, 0.15f, 0.10f, 0.20f, 0.40f, 0.08f), 1, 1, 0.45f, 0.0f, 0.08f, 0.6f), "Groovy" },
