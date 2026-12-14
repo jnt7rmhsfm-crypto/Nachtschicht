@@ -87,10 +87,10 @@ inline const std::vector<Line>& bassLines()
         { "Stotter",             "..RR.r..RR.r..RR" "..RR.r..RR.r..BH", "..RR.r..RR.r..RR" "..OO.r..BB.r..HH" },
 
         // dirty offbeat sub held into the next kick, root with b7, b2 and fifth (4-bar phrase)
-        { "Street Offbeat",      "..r-..r-..r-..r-" "..o-..r-..b-..b-" "..r-..r-..r-..q-" "..o-..r-..b-..h-",
+        { "Street Offbeat",      "r---r---r---r---" "o---r---b---b---" "r---r---r---q---" "o---r---b---h---",
+                                 "r---r---r---r---" "o---r---b---b---" "r---r---r---q---" "o---O---b---h-r-" },
+        { "Street Lang",         "..r-..r-..r-..r-" "..o-..r-..b-..b-" "..r-..r-..r-..q-" "..o-..r-..b-..h-",
                                  "..r-..r-..r-..r-" "..o-..r-..b-..b-" "..r-..r-..r-..q-" "..o-..O-..b-.h-." },
-        { "Street Lang",         "..r---r-..r---r-" "..r---b-..b---b-" "..r---r-..r---q-" "..o---r-..b---h-",
-                                 "..r---r-..r---r-" "..r---b-..b---b-" "..r---r-..r---q-" "..o---o-..b-h-r-" },
         // ---- Groovy: octaves, syncopation, chromatic walks ----
         { "Funk Oktave",         "r.o.r.o..rr.o.r." "r.o.r.o..rr.m.f.", "r.o.r.o..rr.o.r." "r.o.r.o..mm.f.h.", "Groovy" },
         { "Disco Walk",          "r-o-r-o-r-o-r-o-" "b-n-b-n-f-o-q-o-", "r-o-r-o-r-o-r-o-" "m-o-f-o-q-o-h-o-", "Groovy" },
