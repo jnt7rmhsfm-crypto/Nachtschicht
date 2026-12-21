@@ -33,7 +33,7 @@ int main (int argc, char** argv)
         for (size_t li = 0; li < lines.size(); ++li)
         {
             const auto pat = nb::patternFromLine (lines[li]);
-            printf ("%s{\"name\": \"%s\", \"cat\": \"%s\", \"notes\": [", li ? ", " : "", lines[li].name, lines[li].category);
+            printf ("%s{\"name\": \"%s\", \"cat\": \"%s\", \"rootLow\": %d, \"lowest\": %d, \"notes\": [", li ? ", " : "", lines[li].name, lines[li].category, lines[li].rootLow, lines[li].lowest);
             for (size_t k = 0; k < pat.notes.size(); ++k)
             {
                 const auto& n = pat.notes[k];

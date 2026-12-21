@@ -29,7 +29,14 @@ Lizenz: GPL-3.0 (wegen der Surge-XT-Filter).
 
 ## v3: Charakter (inspiriert von den klassischen Analog-Bass-Familien)
 
-- **Charakter:** Moog (fett), Juno (Pulswelle + Chorus, Chicago-House), MS-20 (Ring-Modulation, dreckig), Sync (Sync-Sweep), FM (zwei Operatoren) und Reese (drei verstimmte Saws).
+- **Charakter:** Moog (fett), Juno (Pulswelle + Chorus, Chicago-House), MS-20 (Ring-Modulation, dreckig), Sync (Sync-Sweep), FM (zwei Operatoren), Reese (drei verstimmte Saws) und Orgel (House-Orgelbass mit Zugriegeln, Farbe 0 = rund, 1 = M1-Stil).
 - **Filter Typ:** Ladder, Cascade, Bite (Korg 35), SEM (OB), Bandpass und Acid (Diode).
 - Neu sind außerdem Farbe, Pitch-Hüllkurve (Drops/Donks) und Chorus nur auf dem Biss (der Sub bleibt mono).
 - Jedes Add-on hat jetzt einen eigenen Charakter.
+
+## v4: Deine Loops
+
+- Vier Referenz-Loops 1:1 nachgebaut, als Basslinie **und** als Preset (Gruppe „Deine Loops“): **Door Stop** (Dis-Moll), **JD Orgel** (C-Moll), **Sugar Orgel** (G-Moll, 4 Takte) und **Freedom** (H-Moll). Die Original-Presets stellen die Tonart des Originals ein und spielen trocken (Pump 0).
+- Zu jedem Loop drei ähnliche Basslinien und zwei ähnliche Sounds (Dunkel/Knurr, Hell/Stoss, Rund/M1, Tief/Biss).
+- Neue Intervalle in den Linien: `u` Quarte abwärts, `d` Quinte abwärts. Linien können tiefer liegen (Grundton C1..B1).
+- MIDI in `midi/Deine_Loops/` in der Original-Tonart und im Original-Tempo.

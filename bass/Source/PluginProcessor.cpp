@@ -62,7 +62,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NachtbassProcessor::createLa
     pct ("subWarm", "Sub Waerme", 0.25f);
     choice ("catchOct", "Biss Oktave", { "-1", "0", "+1" }, 1);
     choice ("subOct", "Sub Oktave", { "0", "-1" }, 0);
-    choice ("model", "Charakter", { "Moog", "Juno", "MS-20", "Sync", "FM", "Reese" }, 0);
+    choice ("model", "Charakter", { "Moog", "Juno", "MS-20", "Sync", "FM", "Reese", "Orgel" }, 0);
     choice ("filterType", "Filter Typ", { "Ladder", "Cascade", "Bite", "SEM", "Bandpass", "Acid" }, 0);
     pct ("farbe", "Farbe", 0.3f);
     ranged ("pitchEnv", "Pitch Huellkurve", -24.0f, 24.0f, 0.0f, 0.0f, "st");
@@ -207,6 +207,7 @@ void NachtbassProcessor::loadPreset (int index)
     setParam ("pitchEnv", p.pitchEnv); setParam ("pitchDecay", p.pitchDecay); setParam ("chorus", p.chorus); setParam ("dreck", p.dreck); setParam ("bissHp", p.bissHp);
     setParam ("pumpLen", p.pumpLen); setParam ("swing", p.swing);
     setParam ("line", (float) ps[(size_t) index].line);
+    if (ps[(size_t) index].key >= 0) setParam ("key", (float) ps[(size_t) index].key);
     presetIndex = index;
     updateHostDisplay (ChangeDetails().withProgramChanged (true));
 }
@@ -235,8 +236,6 @@ juce::String NachtbassProcessor::fileStem() const
                .replaceCharacters (" /\\:&", "_____");
 }
 
-static int rootFor (int key) { return 28 + ((key - 4 + 12) % 12); }   // E1 .. D#2
-
 juce::File NachtbassProcessor::exportMidi()
 {
     const auto& pat = currentPattern();
@@ -249,11 +248,9 @@ juce::File NachtbassProcessor::exportMidi()
     seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0);
     for (auto& n : pat.notes)
     {
-        int pitch = rootFor (key) + n.semi;
-        while (pitch < 26) pitch += 12;
+        const int pitch = pat.pitchFor (key, n.semi);
         const double on = n.step * tpq / 4.0 + ((n.step & 1) ? swing * 0.125 * tpq : 0.0);
-        const double len = n.length * tpq / 4.0;
-        const double off = on + (n.slide ? len + tpq * 0.02 : len - std::min (0.035 * tpq, len * 0.18));
+        const double off = on + pat.gateBeats (n) * tpq;
         const auto vel = (juce::uint8) juce::jlimit (1, 127, (int) std::round (n.velocity * 127.0f));
         seq.addEvent (juce::MidiMessage::noteOn (1, pitch, vel), on);
         seq.addEvent (juce::MidiMessage::noteOff (1, pitch), off);

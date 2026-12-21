@@ -17,6 +17,7 @@ struct Preset
     Params p;
     const char* category = "Tech House";
     int line = 0;                  // index into bassLines(), resolved from lineName
+    int key = -1;                  // Tonart the preset sets (pitch class, 0 = C), -1 = leave it
 };
 
 inline int lineIndex (const char* name)
@@ -39,10 +40,17 @@ inline Params make (float sub, float biss, float drive, float pump, float reso, 
     return p;
 }
 
-/** Character: model 0 Moog, 1 Juno, 2 MS-20, 3 Sync, 4 FM, 5 Reese / filter 0 Ladder, 1 Cascade, 2 Bite, 3 SEM, 4 Bandpass, 5 Acid */
+/** Character: model 0 Moog, 1 Juno, 2 MS-20, 3 Sync, 4 FM, 5 Reese, 6 Orgel / filter 0 Ladder, 1 Cascade, 2 Bite, 3 SEM, 4 Bandpass, 5 Acid */
 inline Params ch (Params p, int model, int filterType, float farbe, float pitchEnv = 0.0f, float pitchDecay = 0.08f, float chorus = 0.0f, float dreck = 0.0f, float bissHp = 110.0f)
 {
     p.dreck = dreck; p.bissHp = bissHp; p.model = model; p.filterType = filterType; p.farbe = farbe; p.pitchEnv = pitchEnv; p.pitchDecay = pitchDecay; p.chorus = chorus;
+    return p;
+}
+
+/** Key tracking, velocity to filter and drift (make() defaults them to 0.3 / given / 0.3). */
+inline Params kt (Params p, float keyTrack, float velFilter, float drift)
+{
+    p.keyTrack = keyTrack; p.velFilter = velFilter; p.drift = drift;
     return p;
 }
 
@@ -111,6 +119,20 @@ inline const std::vector<Preset>& presets()
             { "Walk Reese",        "Turnaround Walk", ch (make (0.80f, 0.75f, 0.50f, 0.30f, 0.35f, 380, 0.40f, 0.30f, 0.80f, 0.80f, 0.040f, 0.05f, 0.00f, 0.10f, 0.00f, 0.20f, 0.40f, 0.00f), 5, 3, 0.45f, 0.0f, 0.08f, 0.3f, 0.55f), "Add-ons" },
             { "Echo Sync",         "Doppel Echo",     ch (make (0.65f, 0.85f, 0.55f, 0.30f, 0.50f, 420, 0.60f, 0.12f, 0.20f, 0.25f, 0.020f, 0.03f, 0.00f, 0.10f, 0.10f, 0.20f, 0.40f, 0.00f), 3, 4, 0.5f, 0.0f, 0.08f, 0.5f, 0.6f), "Add-ons" },
             { "Halbton Zucker",    "Halbton Zucken",  ch (make (0.70f, 0.80f, 0.55f, 0.35f, 0.55f, 380, 0.60f, 0.08f, 0.15f, 0.20f, 0.020f, 0.03f, 0.40f, 0.20f, 0.15f, 0.20f, 0.40f, 0.00f), 1, 3, 0.85f, 0.0f, 0.08f, 0.4f, 0.55f), "Add-ons" },
+            // Deine Loops: fitted offline to the user's reference loops (band energies over time, 1/16 grid),
+            // each followed by two similar sounds. The originals set their Tonart and play dry (Pump 0).
+            { "Door Stop",         "Door Stop",        kt (ch (make (0.48f, 0.97f, 0.21f, 0.00f, 0.00f, 202, 0.29f, 0.27f, 0.22f, 0.99f, 0.052f, 0.008f, 0.75f, 0.26f, 0.00f, 0.10f, 0.45f, 0.00f), 2, 1, 0.00f, 7.5f, 0.012f, 0.0f, 0.08f, 76.0f), 0.78f, 0.0f, 0.05f), "Deine Loops", 0, 3 },
+            { "Door Stop Dunkel",  "Door Stop Halbton",kt (ch (make (0.70f, 0.75f, 0.21f, 0.50f, 0.00f, 150, 0.35f, 0.27f, 0.22f, 0.99f, 0.052f, 0.008f, 0.75f, 0.26f, 0.00f, 0.15f, 0.45f, 0.00f), 2, 1, 0.00f, 7.5f, 0.012f, 0.0f, 0.08f, 76.0f), 0.78f, 0.0f, 0.10f), "Deine Loops" },
+            { "Door Stop Knurr",   "Door Stop Kurz",   kt (ch (make (0.55f, 0.95f, 0.50f, 0.50f, 0.30f, 202, 0.35f, 0.22f, 0.22f, 0.99f, 0.040f, 0.008f, 0.75f, 0.26f, 0.05f, 0.15f, 0.45f, 0.00f), 2, 1, 0.30f, 7.5f, 0.012f, 0.0f, 0.20f, 76.0f), 0.78f, 0.3f, 0.10f), "Deine Loops" },
+            { "JD Orgel",          "JD Orgel",         kt (ch (make (0.45f, 1.00f, 0.00f, 0.00f, 0.28f,  89, 0.31f, 1.12f, 0.63f, 0.78f, 0.035f, 0.009f, 1.00f, 0.22f, 0.00f, 0.58f, 0.45f, 0.00f), 6, 0, 0.13f, 9.9f, 0.005f, 0.25f, 0.12f, 76.0f), 0.43f, 0.0f, 0.05f), "Deine Loops", 0, 0 },
+            { "JD Orgel Hell",     "JD Orgel Offbeat", kt (ch (make (0.45f, 1.00f, 0.00f, 0.50f, 0.28f, 140, 0.45f, 0.60f, 0.63f, 0.78f, 0.035f, 0.009f, 1.00f, 0.22f, 0.00f, 0.58f, 0.45f, 0.00f), 6, 0, 0.00f, 9.9f, 0.005f, 0.35f, 0.12f, 76.0f), 0.43f, 0.3f, 0.10f), "Deine Loops" },
+            { "JD Orgel Stoss",    "JD Orgel Synkope", kt (ch (make (0.50f, 1.00f, 0.30f, 0.50f, 0.28f,  89, 0.40f, 0.30f, 0.25f, 0.35f, 0.035f, 0.009f, 1.00f, 0.22f, 0.05f, 0.58f, 0.45f, 0.00f), 6, 0, 0.13f, 9.9f, 0.005f, 0.25f, 0.12f, 76.0f), 0.43f, 0.3f, 0.10f), "Deine Loops" },
+            { "Sugar Orgel",       "Sugar Orgel",      kt (ch (make (0.80f, 0.81f, 0.00f, 0.00f, 0.00f, 247, 0.68f, 0.37f, 0.33f, 0.62f, 0.096f, 0.041f, 0.57f, 0.59f, 0.00f, 0.68f, 0.45f, 0.00f), 6, 3, 0.71f, 13.3f, 0.008f, 0.15f, 0.05f, 46.0f), 0.39f, 0.67f, 0.05f), "Deine Loops", 0, 7 },
+            { "Sugar Orgel Rund",  "Sugar Orgel Halten",kt (ch (make (0.90f, 0.65f, 0.00f, 0.50f, 0.00f, 190, 0.60f, 0.37f, 0.33f, 0.62f, 0.096f, 0.041f, 0.57f, 0.59f, 0.00f, 0.68f, 0.45f, 0.00f), 6, 3, 0.40f, 13.3f, 0.008f, 0.15f, 0.05f, 46.0f), 0.39f, 0.67f, 0.10f), "Deine Loops" },
+            { "Sugar Orgel M1",    "Sugar Orgel Kurz", kt (ch (make (0.75f, 0.85f, 0.20f, 0.50f, 0.00f, 320, 0.68f, 0.30f, 0.33f, 0.62f, 0.080f, 0.041f, 0.57f, 0.59f, 0.00f, 0.60f, 0.45f, 0.00f), 6, 3, 1.00f, 13.3f, 0.008f, 0.30f, 0.05f, 46.0f), 0.39f, 0.67f, 0.10f), "Deine Loops" },
+            { "Freedom",           "Freedom",          kt (ch (make (0.55f, 1.00f, 0.53f, 0.00f, 0.30f,  56, 1.00f, 0.17f, 0.45f, 0.00f, 0.102f, 0.009f, 0.16f, 0.04f, 0.17f, 0.25f, 0.45f, 0.00f), 1, 2, 0.61f, 11.1f, 0.033f, 0.0f, 0.00f, 22.0f), 0.00f, 0.0f, 0.05f), "Deine Loops", 0, 11 },
+            { "Freedom Tief",      "Freedom Gerade",   kt (ch (make (0.75f, 0.80f, 0.53f, 0.50f, 0.30f,  45, 1.00f, 0.17f, 0.45f, 0.00f, 0.102f, 0.009f, 0.16f, 0.04f, 0.17f, 0.25f, 0.45f, 0.00f), 1, 2, 0.61f, 6.0f, 0.033f, 0.0f, 0.00f, 22.0f), 0.00f, 0.3f, 0.10f), "Deine Loops" },
+            { "Freedom Biss",      "Freedom Antwort",  kt (ch (make (0.55f, 1.00f, 0.75f, 0.50f, 0.45f,  56, 1.00f, 0.17f, 0.45f, 0.00f, 0.102f, 0.009f, 0.16f, 0.04f, 0.17f, 0.25f, 0.45f, 0.00f), 0, 0, 0.30f, 11.1f, 0.033f, 0.0f, 0.05f, 22.0f), 0.00f, 0.3f, 0.10f), "Deine Loops" },
         };
         for (size_t i = 0; i < v.size(); ++i)
         {

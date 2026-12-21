@@ -8,8 +8,10 @@
 //   b  minor 7th below m  minor 3rd                     f  fourth
 //   q  fifth           o  octave up                     n  minor 7th above
 //   w  whole step up   e  major 3rd                     x  minor 3rd below   v  4 half steps below
+//   u  fourth below (5 half steps)                      d  fifth below (7 half steps)
 //   upper case letter = accent (louder, filter opens a little more)
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <vector>
@@ -31,6 +33,23 @@ struct Pattern
     static constexpr int steps = 128;     // 8 bars of 16ths
     std::vector<Note> notes;
     std::array<int, steps> index {};      // step -> note index + 1 (0 = none)
+    int rootLow = 28;                     // lowest root: 28 = roots E1..D#2, 24 = C1..B1
+    int lowest = 26;                      // notes below this jump up an octave
+
+    /** MIDI pitch of a note for the key's pitch class (0 = C). */
+    int pitchFor (int keyPc, int semi) const
+    {
+        int pitch = rootLow + ((keyPc - rootLow % 12 + 24) % 12) + semi;
+        while (pitch < lowest) pitch += 12;
+        return pitch;
+    }
+    /** How long the gate stays open, in beats. */
+    double gateBeats (const Note& n) const
+    {
+        const double len = n.length / 4.0;
+        if (n.slide) return len + 0.02;
+        return len - std::min (0.035, len * 0.18);
+    }
 
     void build()
     {
@@ -51,9 +70,11 @@ struct Line
     const char* a;     // 32 chars: bars 1-2 (played in bars 1-2, 3-4, 5-6)  or 64 chars: bars 1-4
     const char* b;     // 32 chars: bars 7-8, the turnaround                  or 64 chars: bars 5-8
     const char* category = "Tech House";
+    int rootLow = 28;  // 28: root E1..D#2, 24: root C1..B1
+    int lowest = 26;   // notes below this jump up an octave
 };
 
-inline const char* lineCategories[] { "Tech House", "Groovy", "Add-ons" };
+inline const char* lineCategories[] { "Tech House", "Groovy", "Add-ons", "Deine Loops" };
 
 inline const std::vector<Line>& bassLines()
 {
@@ -127,6 +148,31 @@ inline const std::vector<Line>& bassLines()
         { "Eins und Antwort",    "R-..........r..." "R-..............", "R-..........r..." "R-......R-..h-b-", "Add-ons" },
         { "Detroit Stoss",       "R..r.......R...." "R..r.......b..h.", "R..r.......R...." "R..r...O..R.b.h.", "Add-ons" },
         { "Doppel Echo",         "................" "..........RR..rr", "..........RR..rr" "..RR..rr..RR..rr", "Add-ons" },
+        // ---- Deine Loops: copied 1:1 from the user's reference loops, each with similar variations ----
+        // "door stop" (Splice, 128 BPM, really D# minor): held root, short offbeat hit, slide up to the fifth / minor third
+        { "Door Stop",            "R---..r-..r~q---" "R---..r-..r~m---", "R---..r-..r~q---" "R---..r-..r~m---", "Deine Loops", 24, 24 },
+        { "Door Stop Quinte",     "R---..r-..r~q---" "R---..r-..q~o---", "R---..r-..r~q---" "R---..r-..m~f-q-", "Deine Loops", 24, 24 },
+        { "Door Stop Kurz",       "R-..r-r-..r-q-.." "R-..r-r-..r-m-..", "R-..r-r-..r-q-.." "R-..r-r-..m-f-q-", "Deine Loops", 24, 24 },
+        { "Door Stop Halbton",    "R---..r-..r~h---" "R---..r-..r~b---", "R---..r-..r~h---" "R---..r-..h~m---", "Deine Loops", 24, 24 },
+        // "jd org" (Splice, 130 BPM, C minor): sparse organ plucks, minor 7th below as pickup, minor third and fourth answer
+        { "JD Orgel",             "R-............b-" "R--.....R-.m--f-", "R-............b-" "R--.....R-.m--f-", "Deine Loops" },
+        { "JD Orgel Antwort",     "R-............b-" "R--.....R-.m--f-", "R-......r-....b-" "R--.....R-.f--q-", "Deine Loops" },
+        { "JD Orgel Offbeat",     "..R-..r-..R-..r-" "..R-..r-..m-.f-.", "..R-..r-..R-..r-" "..R-..b-..m-.f-q", "Deine Loops" },
+        { "JD Orgel Synkope",     "R-.r..R-.r..b-.." "R-.r..R-.m..f-..", "R-.r..R-.r..b-.." "R-.r..m-.f..q-..", "Deine Loops" },
+        // "sugar org" (Splice, 128 BPM, G minor): 4-bar organ walk root - minor 6th - minor 7th - fifth below
+        { "Sugar Orgel",          "R---..r--.r--.r~" "v---..v--.v~b--~" "d---..d--.d--.d~" "v---..v--.v--.fq",
+                                  "R---..r--.r--.r~" "v---..v--.v~b--~" "d---..d--.d--.d~" "v---..v--.v--.fq", "Deine Loops", 28, 24 },
+        { "Sugar Orgel Turnaround","R---..r--.r--.r~" "v---..v--.v~b--~" "d---..d--.d--.d~" "v---..v--.v--.fq",
+                                  "R---..r--.r--.r~" "v---..v--.v~b--~" "d---..d--.d--.d~" "v---..v--.b-r-q-", "Deine Loops", 28, 24 },
+        { "Sugar Orgel Kurz",     "R-...r-...r-..r-" "v-...v-...v-..b-" "d-...d-...d-..d-" "v-...v-...v-.fq-",
+                                  "R-...r-...r-..r-" "v-...v-...v-..b-" "d-...d-...d-..d-" "v-...v-...o-.q-.", "Deine Loops", 28, 24 },
+        { "Sugar Orgel Halten",   "R-------r-----r~" "v-------v-----b~" "d-------d-----d~" "v-------v---f-q-",
+                                  "R-------r-----r~" "v-------v-----b~" "d-------d-----d~" "v-------v---o-q-", "Deine Loops", 28, 24 },
+        // "freedom" (124 BPM, B minor): plucks root - fourth below, then minor 6th - fifth below, in a pushed 3+3+2 feel
+        { "Freedom",              "R--.r-ru-u-u----" "..v-v-vd-d-d----", "R--.r-ru-u-u----" "..v-v-vd-d-d----", "Deine Loops" },
+        { "Freedom Antwort",      "R--.r-ru-u-u----" "..v-v-vd-d-d----", "R--.r-ru-u-u----" "..v-v-vd-d-u-r--", "Deine Loops" },
+        { "Freedom Gerade",       "..R-..r-.u-u.u--" "..v-..v-.d-d.d--", "..R-..r-.u-u.u--" "..v-..v-.d-u.r--", "Deine Loops" },
+        { "Freedom Halbton",      "R--.r-rh-h-h----" "..v-v-vu-u-u----", "R--.r-rh-h-h----" "..v-v-vd-d-k----", "Deine Loops" },
     };
     return lines;
 }
@@ -139,6 +185,7 @@ inline int semiFor (char c)
         case 'b': return -2;  case 'm': return 3;   case 'f': return 5;
         case 'q': return 7;   case 'o': return 12;  case 'n': return 10;
         case 'w': return 2;   case 'e': return 4;   case 'x': return -3;  case 'v': return -4;
+        case 'u': return -5;  case 'd': return -7;
         default:  return 0;
     }
 }
@@ -146,13 +193,14 @@ inline int semiFor (char c)
 inline bool isNoteChar (char c)
 {
     const char l = (char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    return std::string ("rhkbmfqonwexv").find (l) != std::string::npos;
+    return std::string ("rhkbmfqonwexvud").find (l) != std::string::npos;
 }
 
 /** Turns a line into an 8-bar pattern (A A A B). */
 inline Pattern patternFromLine (const Line& line)
 {
     Pattern p;
+    p.rootLow = line.rootLow; p.lowest = line.lowest;
     const std::string a (line.a), b (line.b);
     const std::string all = a.size() >= 64 ? a + b : a + a + a + b;
     for (int i = 0; i < (int) all.size() && i < Pattern::steps; ++i)

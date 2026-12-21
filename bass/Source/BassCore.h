@@ -30,7 +30,7 @@ struct Params
     float glide = 0.06f, wave = 0.0f, detune = 0.15f, punch = 0.2f, drift = 0.3f, subWarm = 0.2f;
     int catchOct = 0, subOct = 0;
     // character (in the spirit of the classic analog bass families)
-    int model = 0;             // 0 Moog, 1 Juno pulse, 2 MS-20 ring, 3 Sync, 4 FM, 5 Reese
+    int model = 0;             // 0 Moog, 1 Juno pulse, 2 MS-20 ring, 3 Sync, 4 FM, 5 Reese, 6 Orgel (drawbars)
     int filterType = 0;        // 0 Ladder, 1 Cascade, 2 Bite (Korg 35), 3 SEM (OB), 4 Bandpass, 5 Acid (diode), 6 Vokal (talking formants)
     float farbe = 0.3f;        // model colour: pulse width / ring / sync sweep / FM index / reese spread
     float pitchEnv = 0.0f;     // semitones at note start, decays (negative = rises into the note)
@@ -262,6 +262,26 @@ public:
                     const float d = 0.003f + p.farbe * 0.018f;
                     const float a = osc (ph1, dt1, p.wave), b = osc (ph2, dt1 * (1.0f + d), p.wave), c3 = osc (ph3, dt1 * (1.0f - d * 0.8f), p.wave);
                     x = (a + b + c3) * 0.38f;
+                    break;
+                }
+                case 6:   // Orgel: house organ bass, additive drawbars (Farbe: 0 = round JD organ, 1 = M1-style with the 2 2/3' bar)
+                {
+                    ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                    static constexpr int hs[] { 1, 2, 3, 4, 5, 6, 8, 12 };
+                    static constexpr float wa[] { 1.0f, 1.1f, 0.9f, 0.02f, 0.0f, 1.0f, 0.0f, 0.12f };
+                    static constexpr float wb[] { 1.0f, 0.4f, 0.4f, 0.28f, 0.16f, 0.9f, 0.06f, 0.0f };
+                    const float f = std::clamp (p.farbe, 0.0f, 1.0f);
+                    const float s1 = std::sin (twoPi * ph1), c1 = std::cos (twoPi * ph1);
+                    // sin (h x) by the Chebyshev recurrence: one sin/cos per sample
+                    float sPrev = 0.0f, sCur = s1, sum = 0.0f, norm = 0.0f;
+                    int h = 1;
+                    for (int j = 0; j < 8; ++j)
+                    {
+                        while (h < hs[j]) { const float sNext = 2.0f * c1 * sCur - sPrev; sPrev = sCur; sCur = sNext; ++h; }
+                        const float w = wa[j] + (wb[j] - wa[j]) * f;
+                        sum += w * sCur; norm += w;
+                    }
+                    x = sum / norm * 1.6f + osc (ph2, dt2, 0.0f) * p.detune * 0.15f;
                     break;
                 }
             }
@@ -589,15 +609,11 @@ private:
         const Note* n = pattern->at (step);
         if (n == nullptr) return;
 
-        const int root = 28 + ((rootPc - 4 + 12) % 12);      // E1 .. D#2
-        int pitch = root + n->semi;
-        while (pitch < 26) pitch += 12;
+        const int pitch = pattern->pitchFor (rootPc, n->semi);
         const bool legato = prevSlide && voice.isActive();
         const int id = ++noteCounter;
         voice.noteOn (id, (float) pitch, n->velocity, legato, p);
-        const double len = n->length / 4.0;
-        const double gap = n->slide ? -0.02 : std::min (0.035, len * 0.18);
-        pending.push_back ({ stepOnset (next, p) + len - gap, id });
+        pending.push_back ({ stepOnset (next, p) + pattern->gateBeats (*n), id });
         prevSlide = n->slide;
     }
 
