@@ -59,33 +59,32 @@ inline const std::vector<Preset>& presets()
     static const std::vector<Preset> list = []
     {
         std::vector<Preset> v {
-            //                       line  sub   biss  drive pump  reso  fBase  fEnv  fDec  aDec aSus  aRel   glide wave  det   punch warm
-            { "Help Dunkel",          "Help Halbton", make (0.85f, 0.66f, 0.35f, 0.60f, 0.35f, 280, 0.45f, 0.22f, 0.8f, 0.85f, 0.030f, 0.05f, 0.10f, 0.15f, 0.15f, 0.25f) },
-            { "Faith Roller",         "Faith Roll", make (0.80f, 0.60f, 0.40f, 0.55f, 0.40f, 320, 0.55f, 0.12f, 0.3f, 0.40f, 0.020f, 0.04f, 0.00f, 0.20f, 0.10f, 0.20f, 0.40f, 0.05f) },
-            { "Marido Sub",           "Marido Gehalten", make (0.95f, 0.40f, 0.25f, 0.50f, 0.25f, 220, 0.35f, 0.50f, 1.5f, 0.90f, 0.050f, 0.08f, 0.30f, 0.10f, 0.05f, 0.30f) },
-            { "Knurr Rollend",        "Rollend 3-3-2", make (0.80f, 0.70f, 0.60f, 0.60f, 0.45f, 300, 0.40f, 0.18f, 0.6f, 0.70f, 0.030f, 0.05f, 0.55f, 0.25f, 0.10f, 0.25f) },
-            { "Gummi Galopp",         "Galopp", make (0.80f, 0.55f, 0.30f, 0.50f, 0.55f, 260, 0.60f, 0.09f, 0.2f, 0.30f, 0.020f, 0.04f, 0.00f, 0.15f, 0.15f, 0.20f, 0.40f, 0.06f) },
-            { "Kriecher",             "Kriecher", make (0.85f, 0.60f, 0.45f, 0.55f, 0.30f, 300, 0.40f, 0.30f, 0.9f, 0.75f, 0.030f, 0.06f, 0.20f, 0.15f, 0.10f, 0.25f) },
-            { "Acid Nacht",           "Acid Slide", make (0.70f, 0.70f, 0.50f, 0.45f, 0.78f, 240, 0.70f, 0.20f, 0.9f, 0.80f, 0.030f, 0.07f, 0.00f, 0.05f, 0.05f, 0.20f, 0.45f, 0.04f, 0.8f) },
-            { "Dub Keller",           "Dub Stoss", make (0.90f, 0.45f, 0.30f, 0.40f, 0.50f, 200, 0.50f, 0.35f, 0.5f, 0.50f, 0.080f, 0.05f, 0.40f, 0.20f, 0.10f, 0.30f, 0.50f) },
-            { "Doppel Pump",          "Doppel Bounce", make (0.80f, 0.60f, 0.40f, 0.65f, 0.40f, 280, 0.55f, 0.10f, 0.25f, 0.35f, 0.020f, 0.04f, 0.70f, 0.15f, 0.15f, 0.20f, 0.40f, 0.05f) },
-            { "Fallender Stein",      "Tief Fallend", make (0.85f, 0.60f, 0.55f, 0.55f, 0.35f, 330, 0.45f, 0.20f, 0.7f, 0.70f, 0.030f, 0.06f, 0.15f, 0.20f, 0.35f, 0.25f) },
-            { "Moll Walk",           "Moll Walk", make (0.80f, 0.62f, 0.35f, 0.50f, 0.30f, 300, 0.45f, 0.25f, 0.7f, 0.75f, 0.030f, 0.05f, 0.15f, 0.20f, 0.10f, 0.20f) },
-            { "Hypno Rolle",         "Hypno 16tel", make (0.80f, 0.60f, 0.45f, 0.65f, 0.50f, 270, 0.60f, 0.07f, 0.15f, 0.20f, 0.015f, 0.03f, 0.10f, 0.15f, 0.10f, 0.20f, 0.40f, 0.05f) },
-            { "Tiefer Halt",         "Sub Halten", make (1.00f, 0.35f, 0.25f, 0.55f, 0.30f, 230, 0.30f, 0.60f, 2.0f, 0.95f, 0.050f, 0.10f, 0.30f, 0.10f, 0.05f, 0.30f, 0.50f) },
-            { "Peitsche",            "Peitsche", make (0.80f, 0.65f, 0.60f, 0.55f, 0.55f, 260, 0.80f, 0.06f, 0.15f, 0.20f, 0.020f, 0.04f, 0.20f, 0.15f, 0.45f, 0.20f, 0.40f, 0.04f) },
-            // in the style of bass house drops (roll after the kick, stab before the next one)
-            { "Like Ice Roller",   "Ice Roll",        make (0.85f, 0.75f, 0.65f, 0.60f, 0.45f, 300, 0.55f, 0.10f, 0.30f, 0.50f, 0.020f, 0.04f, 0.45f, 0.20f, 0.15f, 0.25f, 0.40f, 0.02f) },
-            { "Bass House Knurr",  "Ice Oktave",      ch (make (0.70f, 0.85f, 0.80f, 0.55f, 0.55f, 360, 0.50f, 0.14f, 0.35f, 0.55f, 0.020f, 0.04f, 0.70f, 0.30f, 0.10f, 0.20f, 0.40f, 0.02f), 5, 0, 0.55f) },
-            { "Rumble",            "Rumble 16tel",    make (0.90f, 0.45f, 0.40f, 0.70f, 0.30f, 220, 0.40f, 0.06f, 0.12f, 0.15f, 0.015f, 0.03f, 0.10f, 0.10f, 0.20f, 0.25f, 0.50f, 0.00f) },
-            { "Tresillo Druck",    "Tresillo Halbton",make (0.85f, 0.65f, 0.50f, 0.55f, 0.40f, 290, 0.45f, 0.20f, 0.70f, 0.75f, 0.030f, 0.05f, 0.35f, 0.20f, 0.15f, 0.25f) },
-            { "Pre-Kick Bombe",    "Pre-Kick Stoss",  ch (make (0.85f, 0.75f, 0.60f, 0.45f, 0.50f, 340, 0.60f, 0.09f, 0.20f, 0.30f, 0.020f, 0.04f, 0.50f, 0.20f, 0.35f, 0.20f, 0.40f, 0.00f), 4, 1, 0.45f, 12.0f, 0.02f) },
+            // Tech House: deep and dark (filter base 70..200 Hz, opened by a fast envelope), dirt reaching into the low mids.
+            // Value ranges come from the sounds fitted to the user's reference basses (Splice, Deine Loops).
+            { "Keller Druck",      "Help Halbton",     kt (ch (make (0.90f, 0.80f, 0.70f, 0.60f, 0.25f, 160, 0.65f, 0.13f, 0.28f, 0.35f, 0.030f, 0.05f, 0.35f, 0.30f, 0.30f, 0.50f, 0.40f, 0.03f), 0, 1, 0.30f, 7.0f, 0.025f, 0.0f, 0.38f, 55.0f), 0.40f, 0.50f, 0.15f) },
+            { "Dreck Roller",      "Rollend 3-3-2",    kt (ch (make (0.85f, 0.85f, 0.8f, 0.6f, 0.3f, 120, 0.8f, 0.11f, 0.3f, 0.35f, 0.025f, 0.04f, 0.6f, 0.25f, 0.2f, 0.5f, 0.4f, 0.04f), 2, 2, 0.35f, 5.0f, 0.015f, 0.0f, 0.42f, 50.0f), 0.4f, 0.6f, 0.15f) },
+            { "Gummi Tief",        "Faith Roll",       kt (ch (make (0.85f, 0.75f, 0.35f, 0.55f, 0.55f, 95, 0.95f, 0.09f, 0.25f, 0.25f, 0.025f, 0.04f, 0.1f, 0.15f, 0.1f, 0.25f, 0.4f, 0.05f), 0, 0, 0.3f, 0.0f, 0.08f, 0.0f, 0.06f, 70.0f), 0.5f, 0.6f, 0.1f) },
+            { "Langer Sog",        "Marido Gehalten",  kt (ch (make (0.9f, 0.55f, 0.6f, 0.6f, 0.35f, 105, 0.85f, 0.9f, 1.8f, 0.65f, 0.04f, 0.07f, 0.7f, 0.4f, 0.1f, 0.35f, 0.45f, 0.0f), 1, 1, 0.75f, 0.0f, 0.08f, 0.0f, 0.15f, 40.0f), 0.3f, 0.4f, 0.15f) },
+            { "Holz Pluck",        "Galopp",           kt (ch (make (0.7f, 0.95f, 0.35f, 0.5f, 0.2f, 70, 1.0f, 0.1f, 0.3f, 0.05f, 0.06f, 0.02f, 0.1f, 0.05f, 0.1f, 0.25f, 0.4f, 0.05f), 1, 2, 0.45f, 12.0f, 0.02f, 0.0f, 0.05f, 45.0f), 0.2f, 0.4f, 0.08f) },
+            { "Reese Keller",      "Kriecher",         kt (ch (make (0.75f, 0.9f, 0.5f, 0.6f, 0.2f, 100, 0.6f, 0.5f, 1.5f, 0.8f, 0.04f, 0.06f, 0.1f, 0.3f, 0.05f, 0.35f, 0.45f, 0.02f), 5, 1, 0.65f, 0.0f, 0.08f, 0.0f, 0.2f, 70.0f), 0.4f, 0.4f, 0.15f) },
+            { "Acid Tief",         "Acid Slide",       kt (ch (make (0.75f, 0.8f, 0.6f, 0.5f, 0.66f, 105, 0.95f, 0.16f, 0.7f, 0.6f, 0.03f, 0.07f, 0.15f, 0.05f, 0.05f, 0.3f, 0.45f, 0.04f), 0, 5, 0.3f, 0.0f, 0.08f, 0.0f, 0.2f, 60.0f), 0.4f, 0.9f, 0.1f) },
+            { "Warme Orgel",       "Dub Stoss",        kt (ch (make (0.7f, 0.9f, 0.1f, 0.45f, 0.05f, 260, 0.5f, 0.35f, 0.4f, 0.5f, 0.07f, 0.03f, 0.5f, 0.3f, 0.0f, 0.45f, 0.45f, 0.03f), 6, 3, 0.25f, 12.0f, 0.007f, 0.15f, 0.06f, 50.0f), 0.4f, 0.5f, 0.08f) },
+            { "Ring Dreck",        "Doppel Bounce",    kt (ch (make (0.85f, 0.85f, 0.95f, 0.60f, 0.45f, 320, 0.40f, 0.14f, 0.35f, 0.45f, 0.025f, 0.03f, 0.50f, 0.35f, 0.20f, 0.50f, 0.40f, 0.05f), 2, 2, 0.95f, 0.0f, 0.08f, 0.0f, 0.55f, 90.0f), 0.40f, 0.60f, 0.15f) },
+            { "Fall Druck",        "Tief Fallend",     kt (ch (make (0.95f, 0.75f, 0.50f, 0.55f, 0.25f, 110, 0.75f, 0.14f, 0.25f, 0.15f, 0.060f, 0.05f, 0.60f, 0.20f, 0.10f, 0.45f, 0.40f, 0.02f), 0, 1, 0.30f, 24.0f, 0.045f, 0.0f, 0.15f, 45.0f), 0.40f, 0.50f, 0.12f) },
+            { "Hohler Bass",       "Moll Walk",        kt (ch (make (0.75f, 0.90f, 0.20f, 0.50f, 0.15f, 300, 0.25f, 0.40f, 1.50f, 0.90f, 0.035f, 0.04f, 1.0f, 0.0f, 0.05f, 0.25f, 0.45f, 0.03f), 0, 1, 0.30f, 0.0f, 0.08f, 0.0f, 0.05f, 45.0f), 0.60f, 0.40f, 0.08f) },
+            { "FM Holz",           "Hypno 16tel",      kt (ch (make (0.8f, 0.85f, 0.3f, 0.6f, 0.1f, 200, 0.8f, 0.07f, 0.18f, 0.15f, 0.025f, 0.03f, 0.0f, 0.1f, 0.1f, 0.35f, 0.4f, 0.05f), 4, 1, 0.45f, 7.0f, 0.012f, 0.0f, 0.1f, 45.0f), 0.5f, 0.6f, 0.08f) },
+            { "Sub Pur",           "Sub Halten",       kt (ch (make (1.0f, 0.22f, 0.3f, 0.6f, 0.1f, 90, 0.5f, 0.4f, 2.0f, 0.9f, 0.05f, 0.08f, 0.3f, 0.1f, 0.1f, 0.55f, 0.5f, 0.0f), 0, 1, 0.3f, 0.0f, 0.08f, 0.0f, 0.1f, 40.0f), 0.3f, 0.3f, 0.1f) },
+            { "Kurzer Stoss",      "Peitsche",         kt (ch (make (0.85f, 0.85f, 0.7f, 0.55f, 0.3f, 130, 1.0f, 0.07f, 0.28f, 0.28f, 0.025f, 0.03f, 0.4f, 0.2f, 0.10f, 0.45f, 0.4f, 0.04f), 0, 2, 0.3f, 0.0f, 0.08f, 0.0f, 0.35f, 50.0f), 0.4f, 0.6f, 0.1f) },
+            { "Roll Knurr",        "Ice Roll",         kt (ch (make (0.8f, 0.85f, 0.85f, 0.6f, 0.35f, 160, 0.75f, 0.1f, 0.28f, 0.4f, 0.02f, 0.03f, 0.2f, 0.3f, 0.1f, 0.45f, 0.4f, 0.02f), 5, 2, 0.45f, 0.0f, 0.08f, 0.0f, 0.45f, 60.0f), 0.4f, 0.6f, 0.15f) },
+            { "Oktav Saege",       "Ice Oktave",       kt (ch (make (0.80f, 0.90f, 0.45f, 0.55f, 0.30f, 210, 0.75f, 0.12f, 0.30f, 0.40f, 0.020f, 0.03f, 0.0f, 0.70f, 0.10f, 0.35f, 0.40f, 0.02f, 0.50f, 1), 0, 3, 0.30f, 0.0f, 0.08f, 0.20f, 0.25f, 75.0f), 0.50f, 0.60f, 0.15f) },
+            { "Dunkle Orgel",      "Tresillo Halbton", kt (ch (make (0.8f, 0.85f, 0.45f, 0.55f, 0.2f, 120, 0.6f, 0.28f, 0.45f, 0.55f, 0.04f, 0.03f, 0.6f, 0.25f, 0.0f, 0.5f, 0.45f, 0.03f), 6, 0, 0.85f, 7.0f, 0.008f, 0.0f, 0.22f, 55.0f), 0.4f, 0.4f, 0.1f) },
+            { "Rumpel Keller",     "Rumble 16tel",     kt (ch (make (0.95f, 0.6f, 0.75f, 0.7f, 0.15f, 100, 0.7f, 0.07f, 0.14f, 0.12f, 0.02f, 0.03f, 0.3f, 0.2f, 0.15f, 0.6f, 0.5f, 0.0f), 5, 1, 0.5f, 0.0f, 0.08f, 0.0f, 0.35f, 40.0f), 0.3f, 0.6f, 0.15f) },
+            { "Kick Partner",      "Pre-Kick Stoss",   kt (ch (make (0.85f, 0.9f, 0.65f, 0.45f, 0.3f, 150, 0.9f, 0.08f, 0.2f, 0.15f, 0.025f, 0.03f, 0.2f, 0.2f, 0.25f, 0.45f, 0.4f, 0.02f), 4, 2, 0.6f, 12.0f, 0.018f, 0.0f, 0.38f, 50.0f), 0.4f, 0.6f, 0.1f) },
+            { "Tiefes Rohr",       "Lang und Tief",    kt (ch (make (0.9f, 0.55f, 0.4f, 0.55f, 0.45f, 85, 0.9f, 1.3f, 2.0f, 0.7f, 0.05f, 0.08f, 0.9f, 0.2f, 0.05f, 0.3f, 0.45f, 0.0f), 0, 0, 0.3f, 0.0f, 0.08f, 0.0f, 0.1f, 35.0f), 0.3f, 0.3f, 0.15f) },
 
             // "Beat The Street" style: distorted offbeat sub held into the next kick, dirt reaching down to the fundamental
             { "Street Dreck",      "Street Offbeat",  ch (make (0.90f, 0.65f, 1.00f, 0.75f, 0.20f, 250, 0.20f, 0.30f, 0.45f, 0.25f, 0.030f, 0.04f, 0.00f, 0.10f, 0.10f, 0.60f, 0.35f, 0.00f), 4, 1, 0.15f, 0.0f, 0.08f, 0.0f, 0.50f, 40.0f) },
             { "Street Lang",       "Street Lang",     ch (make (0.90f, 0.55f, 1.00f, 0.50f, 0.35f, 300, 0.30f, 0.25f, 2.00f, 0.90f, 0.030f, 0.04f, 0.50f, 0.15f, 0.10f, 0.60f, 0.40f, 0.00f), 0, 2, 0.30f, 0.0f, 0.08f, 0.0f, 0.55f, 45.0f) },
-            { "Street Knurr",      "Street Offbeat",  ch (make (0.90f, 0.60f, 1.00f, 0.70f, 0.35f, 300, 0.30f, 0.20f, 0.50f, 0.30f, 0.030f, 0.04f, 0.00f, 0.10f, 0.15f, 0.60f, 0.35f, 0.00f), 2, 2, 0.30f, 0.0f, 0.08f, 0.0f, 0.45f, 50.0f) },
-            { "Street Rumpel",     "Street Offbeat",  ch (make (0.95f, 0.50f, 0.90f, 0.55f, 0.25f, 350, 0.25f, 0.30f, 2.00f, 0.90f, 0.030f, 0.04f, 0.00f, 0.10f, 0.25f, 0.70f, 0.40f, 0.00f), 5, 1, 0.30f, 0.0f, 0.08f, 0.0f, 0.40f, 45.0f) },
 
             // Modelled on Splice one-shots the user likes (harmonic profile + filter decay fitted offline)
             { "Splice Ends",       "Tresillo Halbton", ch (make (0.60f, 0.70f, 0.35f, 0.60f, 0.17f,  80, 0.67f, 0.60f, 1.90f, 0.45f, 0.030f, 0.04f, 0.20f, 0.60f, 0.20f, 0.22f), 5, 1, 1.00f, 0.0f, 0.08f, 0.0f, 0.03f, 135.0f) },
@@ -94,12 +93,14 @@ inline const std::vector<Preset>& presets()
             { "Splice Squeek 2",   "Marido Gehalten", ch (make (0.87f, 0.45f, 0.70f, 0.55f, 0.45f, 160, 0.90f, 1.20f, 1.80f, 0.55f, 0.040f, 0.06f, 0.60f, 0.45f, 0.15f, 0.15f), 0, 0, 0.50f, 0.0f, 0.08f, 0.0f, 0.10f, 35.0f) },
 
             // Groovy
-            { "Sonntag Funk",      "Funk Oktave",     ch (make (0.80f, 0.70f, 0.40f, 0.45f, 0.45f, 380, 0.55f, 0.15f, 0.40f, 0.50f, 0.030f, 0.04f, 0.30f, 0.15f, 0.10f, 0.20f, 0.40f, 0.08f), 1, 1, 0.45f, 0.0f, 0.08f, 0.6f), "Groovy" },
-            { "Ice Riff Bass",     "Ice Riff",        ch (make (0.60f, 0.85f, 0.60f, 0.50f, 0.50f, 420, 0.60f, 0.12f, 0.25f, 0.40f, 0.020f, 0.03f, 0.50f, 0.25f, 0.10f, 0.20f, 0.40f, 0.03f), 2, 2, 0.45f), "Groovy" },
-            { "Disco Gummi",       "Disco Walk",      ch (make (0.80f, 0.65f, 0.35f, 0.45f, 0.55f, 330, 0.65f, 0.10f, 0.20f, 0.30f, 0.020f, 0.04f, 0.15f, 0.15f, 0.10f, 0.20f, 0.40f, 0.06f), 1, 1, 0.2f, 0.0f, 0.08f, 0.3f), "Groovy" },
-            { "Slap Moll",         "Slap Groove",     ch (make (0.75f, 0.75f, 0.50f, 0.45f, 0.45f, 400, 0.55f, 0.10f, 0.25f, 0.35f, 0.020f, 0.03f, 0.60f, 0.15f, 0.20f, 0.20f, 0.40f, 0.07f), 4, 0, 0.6f), "Groovy" },
-            { "Slide Moll",        "Sliding Moll",    ch (make (0.80f, 0.70f, 0.45f, 0.50f, 0.60f, 300, 0.60f, 0.18f, 0.80f, 0.80f, 0.030f, 0.09f, 0.10f, 0.10f, 0.05f, 0.20f, 0.45f, 0.04f, 0.7f), 0, 5, 0.3f), "Groovy" },
-            { "Ghost Groove",      "Ghost Funk",      ch (make (0.80f, 0.65f, 0.40f, 0.45f, 0.40f, 350, 0.50f, 0.12f, 0.30f, 0.40f, 0.020f, 0.04f, 0.25f, 0.15f, 0.10f, 0.20f, 0.40f, 0.08f), 1, 3, 0.6f, 0.0f, 0.08f, 0.4f), "Groovy" },
+            { "Finger Funk",       "Funk Oktave",      kt (ch (make (0.75f, 0.9f, 0.35f, 0.45f, 0.3f, 110, 0.9f, 0.13f, 0.35f, 0.2f, 0.04f, 0.03f, 0.25f, 0.1f, 0.1f, 0.3f, 0.4f, 0.07f), 1, 1, 0.4f, 5.0f, 0.01f, 0.0f, 0.08f, 55.0f), 0.5f, 0.9f, 0.08f), "Groovy" },
+            { "Disco Rund",        "Disco Walk",       kt (ch (make (0.85f, 0.80f, 0.10f, 0.45f, 0.30f, 230, 0.80f, 0.08f, 0.35f, 0.35f, 0.035f, 0.04f, 0.0f, 0.20f, 0.05f, 0.25f, 0.40f, 0.06f), 1, 3, 0.20f, 0.0f, 0.08f, 0.30f, 0.03f, 80.0f), 0.60f, 0.60f, 0.08f), "Groovy" },
+            { "Riff Dreck",        "Ice Riff",         kt (ch (make (0.7f, 0.95f, 0.75f, 0.5f, 0.45f, 170, 0.8f, 0.1f, 0.25f, 0.3f, 0.02f, 0.03f, 0.5f, 0.25f, 0.1f, 0.35f, 0.4f, 0.03f), 2, 0, 0.55f, 0.0f, 0.08f, 0.0f, 0.35f, 70.0f), 0.5f, 0.7f, 0.12f), "Groovy" },
+            { "Garage Orgel",      "Bounce Synkope",   kt (ch (make (0.65f, 0.95f, 0.25f, 0.45f, 0.05f, 330, 0.65f, 0.16f, 0.25f, 0.3f, 0.05f, 0.02f, 0.5f, 0.4f, 0.0f, 0.45f, 0.4f, 0.08f), 6, 3, 1.0f, 12.0f, 0.006f, 0.25f, 0.08f, 55.0f), 0.5f, 0.6f, 0.1f), "Groovy" },
+            { "Slap Druck",        "Slap Groove",      kt (ch (make (0.75f, 0.95f, 0.5f, 0.45f, 0.4f, 210, 0.9f, 0.06f, 0.25f, 0.25f, 0.025f, 0.03f, 0.3f, 0.1f, 0.2f, 0.35f, 0.4f, 0.07f), 4, 0, 0.75f, 12.0f, 0.008f, 0.0f, 0.2f, 60.0f), 0.5f, 0.9f, 0.08f), "Groovy" },
+            { "Slide Gummi",       "Sliding Moll",     kt (ch (make (0.8f, 0.8f, 0.45f, 0.5f, 0.6f, 110, 0.85f, 0.25f, 0.9f, 0.75f, 0.035f, 0.1f, 0.5f, 0.1f, 0.05f, 0.25f, 0.45f, 0.04f), 1, 0, 0.5f, 0.0f, 0.08f, 0.0f, 0.12f, 55.0f), 0.5f, 0.6f, 0.1f), "Groovy" },
+            { "Chicago Puls",      "Groove 3er",       kt (ch (make (0.75f, 0.90f, 0.20f, 0.50f, 0.45f, 220, 0.60f, 0.16f, 0.50f, 0.55f, 0.025f, 0.03f, 0.0f, 0.30f, 0.10f, 0.25f, 0.40f, 0.06f), 1, 1, 0.90f, 0.0f, 0.08f, 0.60f, 0.08f, 90.0f), 0.50f, 0.70f, 0.12f), "Groovy" },
+            { "Warmer Walk",       "Sonntag Groove",   kt (ch (make (0.80f, 0.85f, 0.35f, 0.45f, 0.10f, 200, 0.35f, 0.60f, 1.50f, 0.85f, 0.060f, 0.06f, 0.0f, 0.15f, 0.0f, 0.45f, 0.45f, 0.05f), 1, 1, 0.95f, 0.0f, 0.08f, 0.15f, 0.10f, 55.0f), 0.60f, 0.40f, 0.12f), "Groovy" },
 
             // Add-ons: an extra instance that only drops in now and then
             { "Stab Ice",          "Ice Stoss",       ch (make (0.50f, 0.90f, 0.70f, 0.30f, 0.55f, 450, 0.70f, 0.10f, 0.18f, 0.20f, 0.030f, 0.04f, 0.50f, 0.25f, 0.10f, 0.20f, 0.40f, 0.00f, 0.5f, 1), 1, 1, 0.6f, 0.0f, 0.08f, 0.7f, 0.45f), "Add-ons" },

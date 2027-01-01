@@ -40,3 +40,11 @@ Lizenz: GPL-3.0 (wegen der Surge-XT-Filter).
 - Zu jedem Loop drei ähnliche Basslinien und zwei ähnliche Sounds (Dunkel/Knurr, Hell/Stoss, Rund/M1, Tief/Biss).
 - Neue Intervalle in den Linien: `u` Quarte abwärts, `d` Quinte abwärts. Linien können tiefer liegen (Grundton C1..B1).
 - MIDI in `midi/Deine_Loops/` in der Original-Tonart und im Original-Tempo.
+
+## v5: weniger CPU, neue Bässe, neue Patterns
+
+- **CPU:** rund 40 % weniger Rechenzeit pro Instanz (`tools/bench.cpp`), im Stillstand fast nichts. Der 2x-Dezimator ist polyphasig, langsame Werte (Tonhöhe, Filter, Hüllkurven-Koeffizienten) werden alle 8 Samples berechnet, das Lauflicht zeichnet nur noch die geänderte Stelle neu. Nebenbei behoben: ein leises Surren um 5,5 kHz bei Filterfahrten (Filter-Koeffizienten schossen übers Ziel).
+- **28 neue Bässe** (20 Tech House, 8 Groovy) ersetzen die alten Tech-House- und Groovy-Sounds sowie Street Knurr und Street Rumpel. Die Splice-Bässe, Street Dreck, Street Lang, die Add-ons und „Deine Loops“ klingen wie vorher.
+- **67 von 71 Patterns neu geschrieben.** Die vier Original-Loops (Door Stop, JD Orgel, Sugar Orgel, Freedom) bleiben 1:1. Anzahl und Reihenfolge der Liste sind gleich, damit Automationen auf „Basslinie“ am selben Platz bleiben.
+- **Alte Songs bleiben, wie sie sind:** Projekte von vor v5 spielen die alten Patterns (`Source/BassLegacy.h`) in alter Lautstärke weiter, bis ein Preset geladen oder unten rechts auf „Neue laden“ geklickt wird.
+- Lautstärke-Abgleich: `render <ordner> 128 --trim > levels.json`, dann `tools/update_trims.py levels.json Source/BassTrims.h`.

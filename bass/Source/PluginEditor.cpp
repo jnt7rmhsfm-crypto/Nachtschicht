@@ -161,7 +161,25 @@ void PatternView::refresh()
     const int l = (int) proc.apvts.getRawParameterValue ("line")->load();
     const int m = (int) proc.apvts.getRawParameterValue ("mode")->load();
     const int st = (int) proc.apvts.getRawParameterValue ("start")->load();
-    if (s != step || l != line || m != mode || st != start) { step = s; line = l; mode = m; start = st; repaint(); }
+    const bool lg = proc.legacyPatterns.load();
+    if (l != line || m != mode || st != start || lg != legacy || (s < 0) != (step < 0))
+    { step = s; line = l; mode = m; start = st; legacy = lg; repaint(); }
+    else if (s != step)
+    {
+        if (mode == 1) { step = s; return; }
+        repaint (stepArea (step));       // only the old and the new position, not all 8 bars
+        step = s;
+        repaint (stepArea (step));
+    }
+}
+
+Rectangle<int> PatternView::stepArea (int s) const
+{
+    const float sw = ((float) getWidth() - 20.0f) / (float) nb::Pattern::steps;
+    int a = s, b = s + 1;
+    for (auto& n : proc.currentPattern().notes)
+        if (s >= n.step && s < n.step + n.length) { a = jmin (a, n.step); b = jmax (b, n.step + n.length); }
+    return Rectangle<float> (10.0f + (float) a * sw, 0.0f, (float) (b - a) * sw, (float) getHeight()).getSmallestIntegerContainer().expanded (2, 0);
 }
 
 void PatternView::paint (Graphics& g)
@@ -185,9 +203,12 @@ void PatternView::paint (Graphics& g)
     auto area = r.reduced (10.0f, 10.0f);
     const auto& pat = proc.currentPattern();
     const float sw = area.getWidth() / (float) nb::Pattern::steps;
+    const auto clip = g.getClipBounds().toFloat();
     // bars and beats
     for (int i = 0; i <= nb::Pattern::steps; i += 4)
     {
+        const float gx = area.getX() + (float) i * sw;
+        if (gx < clip.getX() - 2.0f || gx > clip.getRight() + 2.0f) continue;
         g.setColour (i % 16 == 0 ? col::line.brighter (0.3f) : col::line.withAlpha (0.5f));
         g.drawVerticalLine ((int) (area.getX() + i * sw), area.getY(), area.getBottom());
     }
@@ -202,6 +223,7 @@ void PatternView::paint (Graphics& g)
     {
         const float y = area.getBottom() - (float) (n.semi - lo + 1) / range * area.getHeight();
         auto nr = Rectangle<float> (area.getX() + n.step * sw + 0.5f, y - 3.0f, jmax (2.0f, n.length * sw - 1.0f), 6.0f);
+        if (! nr.intersects (clip)) continue;
         const bool playing = step >= n.step && step < n.step + n.length;
         g.setColour ((playing ? col::cold : col::accent).withAlpha (0.45f + 0.55f * n.velocity));
         g.fillRoundedRectangle (nr, 2.0f);
@@ -268,6 +290,7 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
       wavTile ("WAV ziehen", "8 Takte als Audio in die Playlist", [&p] { return p.renderWav(); })
 {
     setLookAndFeel (&lnf);
+    setOpaque (true);
 
     const auto& ps = nb::presets();
     String lastCat;
@@ -278,7 +301,7 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
     }
     presetBox.setSelectedId (p.presetIndex.load() + 1, dontSendNotification);
     presetBox.onChange = [this] { if (presetBox.getSelectedId() > 0) proc.loadPreset (presetBox.getSelectedId() - 1); };
-    prevPreset.onClick = [this] { const int n = (int) nb::presets().size(); proc.loadPreset ((proc.presetIndex.load() + n - 1) % n); };
+    prevPreset.onClick = [this] { const int n = (int) nb::presets().size(); proc.loadPreset ((jmax (0, proc.presetIndex.load()) + n - 1) % n); };
     nextPreset.onClick = [this] { proc.loadPreset ((proc.presetIndex.load() + 1) % (int) nb::presets().size()); };
     prevLine.onClick = [this] { proc.stepLine (-1); };
     nextLine.onClick = [this] { proc.stepLine (1); };
@@ -295,13 +318,15 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
 
     for (auto* c : std::initializer_list<Component*> { &presetBox, &prevPreset, &nextPreset, &modePattern, &modeMidi, &play, &expert,
                                                         &prevLine, &nextLine, &line, &key, &model, &patternView,
-                                                        &kSub, &kBiss, &kCutoff, &kDrive, &kPump, &midiTile, &wavTile, &hint })
+                                                        &kSub, &kBiss, &kCutoff, &kDrive, &kPump, &midiTile, &wavTile, &hint, &newPatterns })
         addAndMakeVisible (c);
 
     hint.setFont (FontOptions (11.0f));
     hint.setColour (Label::textColourId, col::dim);
     hint.setJustificationType (Justification::centredRight);
     hint.setText (String::fromUTF8 ("Cutoff ist frei für deine Automation: Presets fassen ihn nie an."), dontSendNotification);
+
+    newPatterns.onClick = [this] { proc.useNewPatterns(); };
 
     // expert page: every other parameter
     auto& s = p.apvts;
@@ -324,7 +349,8 @@ NachtbassEditor::NachtbassEditor (NachtbassProcessor& p)
 
     setSize (780, 520);
     showPage();
-    startTimerHz (30);
+    timerCallback();
+    startTimerHz (24);
 }
 
 NachtbassEditor::~NachtbassEditor() { setLookAndFeel (nullptr); }
@@ -384,6 +410,7 @@ void NachtbassEditor::resized()
     bottom.removeFromBottom (14);
     auto hb = bottom.removeFromBottom (18);
     hint.setBounds (hb);
+    newPatterns.setBounds (hb.removeFromRight (420));
     expert.setBounds (bottom.removeFromRight (120).withSizeKeepingCentre (120, 36));
     bottom.removeFromRight (16);
     const int tw = (bottom.getWidth() - 12) / 2;
@@ -422,6 +449,9 @@ void NachtbassEditor::timerCallback()
     modeMidi.setToggleState (m == 1, dontSendNotification);
     play.setToggleState (proc.preview.load(), dontSendNotification);
     line.setEnabled (m == 0); prevLine.setEnabled (m == 0); nextLine.setEnabled (m == 0);
+    const bool old = proc.legacyPatterns.load();
+    newPatterns.setVisible (old); hint.setVisible (! old);
+    presetBox.setTextWhenNothingSelected (proc.presetName);      // a sound from an older version: name it, even if it left the list
     if (presetBox.getSelectedId() != proc.presetIndex.load() + 1) presetBox.setSelectedId (proc.presetIndex.load() + 1, dontSendNotification);
     patternView.refresh();
 }

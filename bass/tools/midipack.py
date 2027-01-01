@@ -1,7 +1,7 @@
 import json,struct,os,sys,re
-# lines.json comes from: render x 125 --dumplines > lines.json
+# lines.json comes from: render x 128 --dumplines > lines.json
 d=json.load(open(sys.argv[2] if len(sys.argv) > 2 else 'lines.json'))
-out=sys.argv[1]; tpq=960; bpm=125
+out=sys.argv[1]; tpq=960; bpm=128
 # lines copied from the user's reference loops are written in their original key (and tempo)
 ORIG={"Door Stop":(3,"Dis-Moll",128),"JD Orgel":(0,"C-Moll",130),"Sugar Orgel":(7,"G-Moll",128),"Freedom":(11,"H-Moll",124)}
 def vlq(n):

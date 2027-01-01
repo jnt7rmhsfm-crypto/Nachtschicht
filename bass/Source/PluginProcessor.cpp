@@ -81,7 +81,13 @@ NachtbassProcessor::NachtbassProcessor()
       apvts (*this, nullptr, "NACHTBASS", createLayout())
 {
     for (auto& l : nb::bassLines()) patterns.push_back (nb::patternFromLine (l));
+    for (auto& l : nb::legacyLines()) oldPatterns.push_back (nb::patternFromLine (l));
+    jassert (patterns.size() == oldPatterns.size());
     midiEvents.reserve (512);
+    for (size_t i = 0; i < rawParams.size(); ++i) rawParams[i] = apvts.getRawParameterValue (paramIds[i]);
+    lineParam = apvts.getRawParameterValue ("line"); modeParam = apvts.getRawParameterValue ("mode");
+    startParam = apvts.getRawParameterValue ("start"); keyParam = apvts.getRawParameterValue ("key");
+    octaveParam = apvts.getRawParameterValue ("octave");
     loadPreset (0);
 }
 
@@ -98,13 +104,18 @@ void NachtbassProcessor::prepareToPlay (double sampleRate, int)
 
 const nb::Pattern& NachtbassProcessor::currentPattern() const
 {
-    const int li = juce::jlimit (0, (int) patterns.size() - 1, (int) apvts.getRawParameterValue ("line")->load());
-    return patterns[(size_t) li];
+    const int li = juce::jlimit (0, (int) patterns.size() - 1, (int) lineParam->load());
+    return (legacyPatterns.load() ? oldPatterns : patterns)[(size_t) li];
 }
+
+const char* const NachtbassProcessor::paramIds[NachtbassProcessor::numParams] {
+    "sub", "biss", "cutoff", "drive", "pump", "reso", "fBase", "fEnv", "fDecay", "velFilter", "keyTrack", "aDecay", "aSustain", "aRelease", "glide", "wave", "detune", "punch", "drift", "subWarm", "catchOct", "subOct", "model", "filterType", "farbe", "pitchEnv", "pitchDecay", "chorus", "dreck", "bissHp", "pumpLen", "swing", "volume"
+};
 
 nb::Params NachtbassProcessor::readParams() const
 {
-    auto raw = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
+    int next = 0;                                   // same order as paramIds: no string search in the audio thread
+    auto raw = [this, &next] (const char* id) { jassert (juce::String (id) == paramIds[next]); juce::ignoreUnused (id); return rawParams[(size_t) next++]->load (std::memory_order_relaxed); };
     nb::Params p;
     p.sub = raw ("sub"); p.biss = raw ("biss"); p.cutoff = raw ("cutoff"); p.drive = raw ("drive"); p.pump = raw ("pump");
     p.reso = raw ("reso"); p.fBase = raw ("fBase"); p.fEnv = raw ("fEnv"); p.fDecay = raw ("fDecay");
@@ -116,8 +127,7 @@ nb::Params NachtbassProcessor::readParams() const
     p.model = (int) raw ("model"); p.filterType = (int) raw ("filterType"); p.farbe = raw ("farbe");
     p.pitchEnv = raw ("pitchEnv"); p.pitchDecay = raw ("pitchDecay"); p.chorus = raw ("chorus"); p.dreck = raw ("dreck"); p.bissHp = raw ("bissHp");
     p.pumpLen = raw ("pumpLen"); p.swing = raw ("swing"); p.volumeDb = raw ("volume");
-    const auto& ps = nb::presets();
-    p.trimDb = ps[(size_t) juce::jlimit (0, (int) ps.size() - 1, presetIndex.load())].p.trimDb;
+    p.trimDb = trimDb.load (std::memory_order_relaxed);
     return p;
 }
 
@@ -155,18 +165,17 @@ void NachtbassProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             for (int k = 0; k < 128; ++k) midiEvents.push_back ({ meta.samplePosition, false, k, 0.0f });
     }
 
-    const int li = juce::jlimit (0, (int) patterns.size() - 1, (int) apvts.getRawParameterValue ("line")->load());
-    engine.setPattern (&patterns[(size_t) li]);
+    engine.setPattern (&currentPattern());
 
     nb::Transport tr;
     tr.bpm = bpm;
     tr.ppq = clockPpq;
     tr.running = hostPlaying;
 
-    const auto mode = (nb::Mode) (int) apvts.getRawParameterValue ("mode")->load();
-    const auto start = (nb::Start) (int) apvts.getRawParameterValue ("start")->load();
-    const int key = (int) apvts.getRawParameterValue ("key")->load();
-    const int oct = (int) apvts.getRawParameterValue ("octave")->load();
+    const auto mode = (nb::Mode) (int) modeParam->load();
+    const auto start = (nb::Start) (int) startParam->load();
+    const int key = (int) keyParam->load();
+    const int oct = (int) octaveParam->load();
 
     buffer.clear();
     auto* l = buffer.getWritePointer (0);
@@ -209,13 +218,16 @@ void NachtbassProcessor::loadPreset (int index)
     setParam ("line", (float) ps[(size_t) index].line);
     if (ps[(size_t) index].key >= 0) setParam ("key", (float) ps[(size_t) index].key);
     presetIndex = index;
+    presetName = ps[(size_t) index].name;
+    trimDb = p.trimDb;
+    legacyPatterns = false;
     updateHostDisplay (ChangeDetails().withProgramChanged (true));
 }
 
 void NachtbassProcessor::stepLine (int delta)
 {
     const int count = (int) nb::bassLines().size();
-    const int li = (int) apvts.getRawParameterValue ("line")->load();
+    const int li = (int) lineParam->load();
     setParam ("line", (float) (((li + delta) % count + count) % count));
 }
 
@@ -229,9 +241,9 @@ juce::File NachtbassProcessor::exportDir() const
 
 juce::String NachtbassProcessor::fileStem() const
 {
-    const int key = (int) apvts.getRawParameterValue ("key")->load();
+    const int key = (int) keyParam->load();
     const auto& lines = nb::bassLines();
-    const int li = juce::jlimit (0, (int) lines.size() - 1, (int) apvts.getRawParameterValue ("line")->load());
+    const int li = juce::jlimit (0, (int) lines.size() - 1, (int) lineParam->load());
     return ("Nachtbass_" + juce::String (lines[(size_t) li].name) + "_" + keyNames()[key].replace ("#", "s"))
                .replaceCharacters (" /\\:&", "_____");
 }
@@ -239,7 +251,7 @@ juce::String NachtbassProcessor::fileStem() const
 juce::File NachtbassProcessor::exportMidi()
 {
     const auto& pat = currentPattern();
-    const int key = (int) apvts.getRawParameterValue ("key")->load();
+    const int key = (int) keyParam->load();
     const float swing = apvts.getRawParameterValue ("swing")->load();
     const int tpq = 960;
 
@@ -279,7 +291,7 @@ juce::File NachtbassProcessor::renderWav()
     off.prepare (rate);
     off.setPattern (&currentPattern());
     const auto params = readParams();
-    const int key = (int) apvts.getRawParameterValue ("key")->load();
+    const int key = (int) keyParam->load();
 
     juce::AudioBuffer<float> result (2, total);
     result.clear();
@@ -311,7 +323,9 @@ juce::File NachtbassProcessor::renderWav()
 void NachtbassProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
-    state.setProperty ("preset", juce::String (nb::presets()[(size_t) presetIndex.load()].name), nullptr);
+    state.setProperty ("preset", presetName, nullptr);
+    state.setProperty ("trim", trimDb.load(), nullptr);
+    state.setProperty ("content", legacyPatterns.load() ? 4 : 5, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -321,9 +335,17 @@ void NachtbassProcessor::setStateInformation (const void* data, int size)
     {
         auto state = juce::ValueTree::fromXml (*xml);
         if (! state.hasType (apvts.state.getType())) return;
-        const auto name = state.getProperty ("preset").toString();
+        // the sound itself is in the parameters; only its name, loudness match and pattern version are looked up here
+        presetName = state.getProperty ("preset").toString();
         const auto& ps = nb::presets();
-        for (size_t i = 0; i < ps.size(); ++i) if (name == ps[i].name) presetIndex = (int) i;
+        int found = -1;
+        for (size_t i = 0; i < ps.size(); ++i) if (presetName == ps[i].name) found = (int) i;
+        presetIndex = found;
+        const auto& old = nb::legacyTrims();
+        const auto it = old.find (presetName.toStdString());
+        if (state.hasProperty ("trim")) trimDb = (float) state.getProperty ("trim");
+        else trimDb = it != old.end() ? it->second : found >= 0 ? ps[(size_t) found].p.trimDb : 0.0f;
+        legacyPatterns = (int) state.getProperty ("content", 4) < 5;
         apvts.replaceState (state);
     }
 }

@@ -55,7 +55,8 @@ public:
     void refresh();
 private:
     NachtbassProcessor& proc;
-    int step = -1, line = -1, mode = -1, start = -1;
+    juce::Rectangle<int> stepArea (int s) const;     // the part that changes when the running light is at step s
+    int step = -1, line = -1, mode = -1, start = -1; bool legacy = false;
 };
 
 /** A tile you drag into FL Studio; it creates the file when the drag starts. */
@@ -100,6 +101,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> expertItems;
     nbui::DragTile midiTile, wavTile;
     juce::Label hint;
+    juce::TextButton newPatterns { "ALTE PATTERNS AUS DIESEM SONG - KLICK: NEUE LADEN" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NachtbassEditor)
 };

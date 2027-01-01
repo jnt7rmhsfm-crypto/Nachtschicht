@@ -48,36 +48,47 @@ struct Params
 };
 
 // ---------------------------------------------------------------------------
-/** 2x -> 1x decimator: windowed-sinc half-band FIR. */
+/** 2x -> 1x decimator: 47-tap windowed-sinc half-band FIR, polyphase. Every second tap of a
+    half-band filter is zero except the centre one, and the rest is symmetric: 12 multiplies + 1. */
 class HalfBand
 {
 public:
-    static constexpr int taps = 47;
+    static constexpr int taps = 47, half = 24;
     HalfBand()
     {
         const int c = taps / 2;
+        std::array<double, taps> full {};
+        double s = 0;
         for (int i = 0; i < taps; ++i)
         {
             const int n = i - c;
-            const double sinc = n == 0 ? 0.5 : std::sin (M_PI * n * 0.5) / (M_PI * n);
+            const double sinc = n == 0 ? 0.5 : (n & 1) ? std::sin (M_PI * n * 0.5) / (M_PI * n) : 0.0;
             const double w = 0.42 - 0.5 * std::cos (2.0 * M_PI * i / (taps - 1)) + 0.08 * std::cos (4.0 * M_PI * i / (taps - 1));
-            h[(size_t) i] = (float) (sinc * w);
+            full[(size_t) i] = sinc * w; s += full[(size_t) i];
         }
-        float s = 0; for (auto v : h) s += v;
-        for (auto& v : h) v /= s;
+        for (int j = 0; j < half / 2; ++j) h[(size_t) j] = (float) (full[(size_t) (2 * j)] / s);
+        centre = (float) (full[(size_t) c] / s);
         reset();
     }
-    void reset() { buf.fill (0.0f); pos = 0; }
-    inline float process (float a, float b)
+    void reset() { a.fill (0.0f); b.fill (0.0f); pos = 0; }
+    inline float process (float first, float second)
     {
-        push (a); push (b);
-        float acc = 0;
-        for (int i = 0; i < taps; ++i) acc += h[(size_t) i] * buf[(size_t) ((pos + i) % taps)];
-        return acc;
+        // the odd phase runs through the FIR, the even phase is only a delay. Written twice: always contiguous.
+        b[(size_t) pos] = b[(size_t) (pos + half)] = second;
+        a[(size_t) pos] = a[(size_t) (pos + half)] = first;
+        const float* lo = b.data() + pos + 1;               // oldest of the last 24
+        const float* hi = lo + half - 1;                    // newest
+        float acc[4] {};
+        for (int j = 0; j < half / 2; j += 4)
+            for (int k = 0; k < 4; ++k) acc[k] += h[(size_t) (j + k)] * (lo[j + k] + hi[-(j + k)]);
+        const float out = acc[0] + acc[1] + acc[2] + acc[3] + centre * a[(size_t) (pos + half - 11)];
+        if (++pos == half) pos = 0;
+        return out;
     }
 private:
-    inline void push (float x) { buf[(size_t) pos] = x; pos = (pos + 1) % taps; }
-    std::array<float, taps> h {}, buf {};
+    std::array<float, half / 2> h {};
+    std::array<float, half * 2> a {}, b {};
+    float centre = 0.5f;
     int pos = 0;
 };
 
@@ -119,6 +130,16 @@ inline float fastTanh (float x)
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
+/** sin (2 pi phase) for phase in 0..1 (error below 2e-6, no library call). */
+inline float fastSin (float phase)
+{
+    float x = phase - 0.5f;                                 // -0.5..0.5, sin (2 pi phase) = -sin (2 pi x)
+    if (x > 0.25f) x = 0.5f - x; else if (x < -0.25f) x = -0.5f - x;
+    const float y = x * twoPi, y2 = y * y;
+    return -y * (1.0f + y2 * (-1.0f / 6.0f + y2 * (1.0f / 120.0f + y2 * (-1.0f / 5040.0f + y2 * (1.0f / 362880.0f - y2 / 39916800.0f)))));
+}
+inline float fastCos (float phase) { phase += 0.25f; return fastSin (phase >= 1.0f ? phase - 1.0f : phase); }
+
 // ---------------------------------------------------------------------------
 /** One monophonic bass voice: last note wins, legato notes glide, envelopes restart from
     their current level (no jumps), oscillator phases reset only from silence. */
@@ -128,8 +149,9 @@ public:
     void prepare (float sampleRate)
     {
         sr = sampleRate;
-        filt.prepare (sr * 2.0f, 8);
+        filt.prepare (sr * 2.0f, ctrlBlock * 2);     // coefficients glide over exactly one control block
         hp.reset(); subLp.reset(); dec.reset();
+        lastNote = -1000.0f; filterSettled = 0; ctrl = 0; snapPitch = true;
         amp = fenv = 0; stage = Idle;
     }
 
@@ -156,6 +178,7 @@ public:
         fenvTarget = 1.0f;
         punchEnv = 1.0f;
         penv = 1.0f;
+        ctrl = 0; snapPitch = true;       // new note: control values are refreshed at its first sample
         noteCutoffJitter = (rand01() - 0.5f) * p.drift * 0.35f;
     }
 
@@ -174,43 +197,33 @@ public:
         subOutput = catchOutput = 0.0f;
         if (stage == Idle) return;
 
+        if (--ctrl < 0) { ctrl = ctrlBlock - 1; updateControl (p, cutoffNorm); }
+
         // --- envelopes (per sample, all exponential with short minimums: no clicks) ---
         const float atk = attackCoef;
         switch (stage)
         {
             case Attack:  amp += (1.25f - amp) * atk; if (amp >= 1.0f) { amp = 1.0f; stage = Decay; } break;
-            case Decay:   amp += (p.aSustain - amp) * coef (p.aDecay * 0.3f); break;
-            case Release: amp += (0.0f - amp) * coef (std::max (p.aRelease, 0.006f) * 0.3f);
+            case Decay:   amp += (p.aSustain - amp) * cDecay; break;
+            case Release: amp += (0.0f - amp) * cRelease;
                           if (amp < 1.0e-5f) { amp = 0; stage = Idle; return; } break;
             default: break;
         }
         // filter env: 1.5 ms rise, then decays
-        if (fenvTarget > 0.5f) { fenv += (1.05f - fenv) * coef (0.0015f); if (fenv >= 1.0f) { fenv = 1.0f; fenvTarget = 0.0f; } }
-        else fenv += (0.0f - fenv) * coef (p.fDecay * 0.3f);
-        punchEnv *= punchCoef;
-        penv *= penvCoef;
-        const float pitchMod = p.pitchEnv * penv;
+        if (fenvTarget > 0.5f) { fenv += (1.05f - fenv) * cFilterAttack; if (fenv >= 1.0f) { fenv = 1.0f; fenvTarget = 0.0f; } }
+        else fenv += (0.0f - fenv) * cFilterDecay;
 
-        // --- pitch ---
-        if (glideActive) { current += (target - current) * coef (std::max (p.glide, 0.005f) * 0.3f); if (std::abs (target - current) < 0.001f) { current = target; glideActive = false; } }
-        else current = target;
-        driftState += ((rand01() - 0.5f) * 2.0f - driftState) * 0.00005f;
-
-        // --- sub: pure sine, filter never touches it ---
-        const float subPitch = current + 12.0f * (float) p.subOct + p.punch * 12.0f * punchEnv + pitchMod;
-        const float subHz = mtof (subPitch);
-        subPhase += subHz / sr; if (subPhase >= 1.0f) subPhase -= 1.0f;
-        float s = std::sin (twoPi * subPhase);
-        if (p.subWarm > 0.001f) { const float d = 1.0f + p.subWarm * 2.5f; s = fastTanh (s * d) / fastTanh (d); }
+        // --- sub: pure sine, filter never touches it (pitch is interpolated between control points) ---
+        subInc += subIncStep; dt1 += dt1Step; dt2 += dt2Step;
+        subPhase += subInc; if (subPhase >= 1.0f) subPhase -= 1.0f;
+        float s = fastSin (subPhase);
+        if (p.subWarm > 0.001f) { s = fastTanh (s * warmDrive) * warmNorm; }
         float sLp, sHp; subLp.tick (s, sLp, sHp);           // keep only the warm low part
         const float subOut = sLp * p.sub * (0.92f + 0.08f * velocity);
 
         // --- catch layer at 2x ---
-        if (++ctrl >= 8) { ctrl = 0; updateFilter (p, cutoffNorm); updatePitchEnvCoef (p); }
-        const float cPitch = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f + pitchMod;
-        const float inv2 = 1.0f / (sr * 2.0f);
-        const float dt1 = mtof (cPitch) * inv2;
-        const float dt2 = mtof (cPitch + p.detune * 0.18f + driftState * p.drift * 0.05f) * inv2;
+        if (p.biss < 0.0005f) { subOutput = subOut * amp * 0.42f; return; }
+        const float inv2 = 0.5f / sr;
         float o[2];
         for (int k = 0; k < 2; ++k)
         {
@@ -227,7 +240,7 @@ public:
                 case 1:   // Juno: one pulse, slow PWM (chorus comes after the filter)
                 {
                     pwmPhase += 0.6f * inv2; if (pwmPhase >= 1.0f) pwmPhase -= 1.0f;
-                    const float pw = std::clamp (0.5f - p.farbe * 0.42f + 0.06f * std::sin (twoPi * pwmPhase) * p.farbe, 0.06f, 0.5f);
+                    const float pw = std::clamp (0.5f - p.farbe * 0.42f + 0.06f * fastSin (pwmPhase) * p.farbe, 0.06f, 0.5f);
                     x = pulse (ph1, dt1, pw) * 0.75f + osc (ph2, dt2, 0.0f) * p.detune * 0.3f;
                     break;
                 }
@@ -254,7 +267,7 @@ public:
                     ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
                     ph2 += dt1 * 2.0f; if (ph2 >= 1.0f) ph2 -= 1.0f;
                     const float index = p.farbe * 3.5f * (0.2f + 0.8f * fenv);
-                    x = std::sin (twoPi * ph1 + index * std::sin (twoPi * ph2)) * 0.8f;
+                    x = std::sin (twoPi * ph1 + index * fastSin (ph2)) * 0.8f;
                     break;
                 }
                 case 5:   // Reese: three detuned saws beating against each other
@@ -266,27 +279,18 @@ public:
                 }
                 case 6:   // Orgel: house organ bass, additive drawbars (Farbe: 0 = round JD organ, 1 = M1-style with the 2 2/3' bar)
                 {
-                    ph1 += dt1; if (ph1 >= 1.0f) ph1 -= 1.0f;
-                    static constexpr int hs[] { 1, 2, 3, 4, 5, 6, 8, 12 };
-                    static constexpr float wa[] { 1.0f, 1.1f, 0.9f, 0.02f, 0.0f, 1.0f, 0.0f, 0.12f };
-                    static constexpr float wb[] { 1.0f, 0.4f, 0.4f, 0.28f, 0.16f, 0.9f, 0.06f, 0.0f };
-                    const float f = std::clamp (p.farbe, 0.0f, 1.0f);
-                    const float s1 = std::sin (twoPi * ph1), c1 = std::cos (twoPi * ph1);
-                    // sin (h x) by the Chebyshev recurrence: one sin/cos per sample
-                    float sPrev = 0.0f, sCur = s1, sum = 0.0f, norm = 0.0f;
-                    int h = 1;
-                    for (int j = 0; j < 8; ++j)
+                    // highest bar is the 12th harmonic (below 3 kHz): computed once per sample, interpolated to 2x
+                    if (k == 0)
                     {
-                        while (h < hs[j]) { const float sNext = 2.0f * c1 * sCur - sPrev; sPrev = sCur; sCur = sNext; ++h; }
-                        const float w = wa[j] + (wb[j] - wa[j]) * f;
-                        sum += w * sCur; norm += w;
+                        ph1 += dt1 * 2.0f; if (ph1 >= 1.0f) ph1 -= 1.0f;
+                        organPrev = organ; organ = drawbars (ph1, p.farbe);
                     }
-                    x = sum / norm * 1.6f + osc (ph2, dt2, 0.0f) * p.detune * 0.15f;
+                    const float sum = k == 0 ? 0.5f * (organPrev + organ) : organ;
+                    x = sum + osc (ph2, dt2, 0.0f) * p.detune * 0.15f;
                     break;
                 }
             }
-            const float drv = 1.0f + p.drive * 5.0f;
-            x = fastTanh (x * drv) * (1.0f / std::sqrt (drv)) * 1.4f;
+                        x = fastTanh (x * drv) * drvNorm;
             if (vowel) x = (form1.bandpass (x) * 1.4f + form2.bandpass (x) * 1.0f + form3.bandpass (x) * 0.5f) * 1.2f;
             else { float r = 0.0f; filt.process (x, r); }
             o[k] = x;
@@ -305,7 +309,7 @@ public:
             y = std::clamp (y, -1.0f, 1.0f);
             // crush: hold samples and reduce bits
             const float holdLen = 1.0f + p.dreck * p.dreck * 5.0f;
-            if ((crushCount += 1.0f) >= holdLen) { crushCount -= holdLen; const float q = std::exp2 (14.0f - p.dreck * 9.0f); crushHold = std::round (y * q) / q; }
+            if ((crushCount += 1.0f) >= holdLen) { crushCount -= holdLen; crushHold = std::floor (y * crushQ + 0.5f) / crushQ; }
             const float wet = std::min (1.0f, p.dreck * 1.4f);
             c = c * (1.0f - wet) + (0.75f * y + 0.25f * crushHold) * wet * 0.8f;
             float dl, dh; dirtLp.tick (c, dl, dh); c = dl;                    // tame the fizz above ~7 kHz
@@ -321,7 +325,8 @@ public:
         hp.set (110.0f, sr, 0.6f);
         subLp.set (260.0f, sr, 0.7071f);
         dirtLp.set (7000.0f, sr, 0.7071f);
-        punchCoef = std::exp (-1.0f / (0.018f * sr));
+        punchCoef = std::exp (-(float) ctrlBlock / (0.018f * sr));
+        cFilterAttack = coef (0.0015f);
         attackCoef = coef (0.0025f);
     }
 
@@ -354,6 +359,77 @@ private:
         return (a - b) + (2.0f * pw - 1.0f) * 0.0f;
     }
 
+    /** Sum of the organ's drawbars. sin (h x) comes from Chebyshev polynomials: one sin and cos for all bars. */
+    inline float drawbars (float phase, float farbe)
+    {
+        if (farbe != lastFarbe)
+        {
+            lastFarbe = farbe;
+            static constexpr float wa[] { 1.0f, 1.1f, 0.9f, 0.02f, 0.0f, 1.0f, 0.0f, 0.12f };
+            static constexpr float wb[] { 1.0f, 0.4f, 0.4f, 0.28f, 0.16f, 0.9f, 0.06f, 0.0f };
+            const float f = std::clamp (farbe, 0.0f, 1.0f);
+            float norm = 0.0f;
+            for (int j = 0; j < 8; ++j) { bar[j] = wa[j] + (wb[j] - wa[j]) * f; norm += bar[j]; }
+            for (auto& b : bar) b *= 1.6f / norm;
+        }
+        const float s1 = fastSin (phase), c1 = fastCos (phase);
+        const float s2 = 2.0f * s1 * c1, c2 = 1.0f - 2.0f * s1 * s1;
+        const float s4 = 2.0f * s2 * c2, c4 = 1.0f - 2.0f * s2 * s2;
+        const float s3 = s2 * c1 + c2 * s1, c3 = c2 * c1 - s2 * s1;
+        const float s6 = 2.0f * s3 * c3, c6 = 1.0f - 2.0f * s3 * s3;
+        return bar[0] * s1 + bar[1] * s2 + bar[2] * s3 + bar[3] * s4 + bar[4] * (s4 * c1 + c4 * s1)
+             + bar[5] * s6 + bar[6] * 2.0f * s4 * c4 + bar[7] * 2.0f * s6 * c6;
+    }
+
+    /** Everything slow (pitch, filter cutoff, envelope coefficients) runs once per control block (8 samples). */
+    void updateControl (const Params& p, float cutoffNorm)
+    {
+        cDecay = cached (kDecay, p.aDecay * 0.3f);
+        cRelease = cached (kRelease, std::max (p.aRelease, 0.006f) * 0.3f);
+        cFilterDecay = cached (kFilterDecay, p.fDecay * 0.3f);
+        if (p.pitchDecay != lastPitchDecay) { lastPitchDecay = p.pitchDecay; penvCoef = std::exp (-(float) ctrlBlock / (std::max (p.pitchDecay, 0.005f) * sr)); }
+        if (p.drive != lastDrive) { lastDrive = p.drive; drv = 1.0f + p.drive * 5.0f; drvNorm = 1.4f / std::sqrt (drv); }
+        if (p.subWarm != lastWarm) { lastWarm = p.subWarm; warmDrive = 1.0f + p.subWarm * 2.5f; warmNorm = 1.0f / fastTanh (warmDrive); }
+        if (p.dreck != lastDreck) { lastDreck = p.dreck; crushQ = std::exp2 (14.0f - p.dreck * 9.0f); }
+
+        // pitch now (only right after a note start) and at the end of this block; linear in between
+        driftState += ((rand01() - 0.5f) * 0.7071f - driftState) * 0.0004f;
+        if (snapPitch) { current = glideActive ? current : target; pitchPoint (p, subInc, dt1, dt2); snapPitch = false; }
+        punchEnv *= punchCoef; penv *= penvCoef;
+        if (punchEnv < 1.0e-5f) punchEnv = 0.0f;
+        if (penv < 1.0e-5f) penv = 0.0f;
+        if (glideActive)
+        {
+            const float g = cached (kGlide, std::max (p.glide, 0.005f) * 0.3f / (float) ctrlBlock);
+            current += (target - current) * g;
+            if (std::abs (target - current) < 0.001f) { current = target; glideActive = false; }
+        }
+        else current = target;
+        float subEnd, dt1End, dt2End;
+        pitchPoint (p, subEnd, dt1End, dt2End);
+        const float inv = 1.0f / (float) ctrlBlock;
+        subIncStep = (subEnd - subInc) * inv; dt1Step = (dt1End - dt1) * inv; dt2Step = (dt2End - dt2) * inv;
+
+        if (p.biss >= 0.0005f) updateFilter (p, cutoffNorm);
+    }
+
+    void pitchPoint (const Params& p, float& subI, float& d1, float& d2) const
+    {
+        const float pm = p.pitchEnv * penv;
+        subI = mtof (current + 12.0f * (float) p.subOct + p.punch * 12.0f * punchEnv + pm) / sr;
+        const float c = current + 12.0f * (float) p.catchOct + driftState * p.drift * 0.12f + pm;
+        d1 = mtof (c) * 0.5f / sr;
+        d2 = d1 * std::exp2 ((p.detune * 0.18f + driftState * p.drift * 0.05f) / 12.0f);
+    }
+
+    /** One-pole coefficient for a time constant; the exponential is only computed when the time changes. */
+    enum { kDecay, kRelease, kFilterDecay, kGlide, numCached };
+    float cached (int slot, float seconds)
+    {
+        if (cacheKey[slot] != seconds) { cacheKey[slot] = seconds; cacheVal[slot] = 1.0f - std::exp (-1.0f / (std::max (seconds, 1.0e-4f) * sr)); }
+        return cacheVal[slot];
+    }
+
     void updateFilter (const Params& p, float cutoffNorm)
     {
         float oct = (cutoffNorm - 0.5f) * 8.0f;                              // Cutoff: +-4 octaves around the preset's base
@@ -376,12 +452,12 @@ private:
             return;
         }
         static constexpr int types[] { 4, 7, 8, 6, 2, 5 };   // Ladder, Cascade (clean LP24), Bite (Korg 35), SEM (OB), Bandpass, Acid (diode)
+        // a settled filter keeps its coefficients: no need to compute the same ones again
+        const float note = std::log2 (hz) * 12.0f;
+        const bool same = std::abs (note - lastNote) < 0.004f && p.reso == lastReso && p.filterType == lastType;
+        if (same) { if (++filterSettled > 2) return; }
+        else { filterSettled = 0; lastNote = note; lastReso = p.reso; lastType = p.filterType; }
         filt.setParams (types[std::clamp (p.filterType, 0, 5)], hz, p.reso * 0.92f);
-    }
-
-    void updatePitchEnvCoef (const Params& p)
-    {
-        penvCoef = std::exp (-1.0f / (std::max (p.pitchDecay, 0.005f) * sr));
     }
 
     float sr = 44100.0f;
@@ -398,7 +474,15 @@ private:
     float current = 36, target = 36, velocity = 0.8f;
     bool glideActive = false;
     float subPhase = 0, ph1 = 0, ph2 = 0.37f, ph3 = 0.71f, pwmPhase = 0, penv = 0, penvCoef = 0.999f, driftState = 0, noteCutoffJitter = 0;
+    static constexpr int ctrlBlock = 8;
+    float organ = 0, organPrev = 0, lastFarbe = -1, bar[8] {};
     int ctrl = 0, currentId = -1;
+    bool snapPitch = true;
+    float subInc = 0, dt1 = 0, dt2 = 0, subIncStep = 0, dt1Step = 0, dt2Step = 0;
+    float cDecay = 0, cRelease = 0, cFilterAttack = 0, cFilterDecay = 0;
+    float cacheKey[numCached] { -1, -1, -1, -1 }, cacheVal[numCached] {};
+    float lastPitchDecay = -1, lastDrive = -1, lastWarm = -1, lastDreck = -1, drv = 1, drvNorm = 1, warmDrive = 1, warmNorm = 1, crushQ = 16384;
+    float lastNote = -1000, lastReso = -1; int lastType = -1, filterSettled = 0;
     uint32_t seed = 12345u;
 };
 
@@ -450,6 +534,9 @@ public:
         heldMidi.clear(); triggers.clear();
         pending.clear();
         cutoffSmooth = -1.0f;
+        cutoffCoef = 1.0f - std::exp (-1.0f / (0.012f * sr));      // 12 ms: automation stays smooth
+        pumpCoef = 1.0f - std::exp (-1.0f / (0.0025f * sr));
+        silentFor = chorusTail; nextEvent = -1.0e9;
     }
 
     /** The pattern must outlive the engine (all lines are built once at start-up). */
@@ -460,10 +547,10 @@ public:
                   const std::vector<MidiEvent>& midi, Mode mode, Start start, int key, int octave, bool preview)
     {
         const double ppqPerSample = tr.bpm / 60.0 / sr;
-        const float cutoffCoef = 1.0f - std::exp (-1.0f / (0.012f * sr));  // 12 ms: automation stays smooth
         if (cutoffSmooth < 0) cutoffSmooth = p.cutoff;
-        const float outGain = std::pow (10.0f, (p.volumeDb + p.trimDb) / 20.0f);
-        const float pumpCoef = 1.0f - std::exp (-1.0f / (0.0025f * sr));
+        if (p.volumeDb + p.trimDb != gainDb) { gainDb = p.volumeDb + p.trimDb; outGain = std::pow (10.0f, gainDb / 20.0f); }
+        const float pumpInv = 1.0f / std::max (p.pumpLen, 0.05f);
+        nextEvent = -1.0e9;                      // swing, line or tempo may have changed: look again
 
         // ---- pattern events for this block ----
         if (mode != lastMode) { voice.kill(); pending.clear(); triggers.clear(); heldMidi.clear(); lastMode = mode; }
@@ -497,7 +584,7 @@ public:
                 if (seqGate)
                 {
                     const int transpose = start == Start::Note ? ((lastTrigger % 12) - 9 + 12) % 12 : 0;
-                    stepSequencer (ppq, p, (key + transpose) % 12);
+                    if (ppq >= nextEvent || jumped) stepSequencer (ppq, p, (key + transpose) % 12);
                 }
             }
             else seqWasOn = false;
@@ -505,6 +592,13 @@ public:
 
             // ---- audio ----
             cutoffSmooth += (p.cutoff - cutoffSmooth) * cutoffCoef;
+            if (voice.isActive()) silentFor = 0;
+            else if (silentFor >= chorusTail)    // nothing sounds and the chorus has run out: no work at all
+            {
+                outL[i] = outR[i] = 0.0f; dcX = dcY = 0.0f; wasSilent = true;
+                continue;
+            }
+            else ++silentFor;
             if (p.lfoRate > 0 && p.lfoDepth > 0.0f)
             {
                 static constexpr double beatsPerCycle[] { 1.0, 1.0, 0.5, 1.0 / 3.0, 0.25, 2.0 };
@@ -529,10 +623,11 @@ public:
             float target = 1.0f;
             if (p.pump > 0.001f)
             {
-                const float t = std::clamp (ph / std::max (p.pumpLen, 0.05f), 0.0f, 1.0f);
+                const float t = std::min (ph * pumpInv, 1.0f);
                 const float shape = 1.0f - t * t * (3.0f - 2.0f * t);       // smoothstep back up
                 target = 1.0f - p.pump * 0.92f * shape;
             }
+            if (wasSilent) { pumpGain = target; wasSilent = false; }
             pumpGain += (target - pumpGain) * pumpCoef;
             x *= pumpGain;
 
@@ -601,8 +696,9 @@ private:
         }
         // next step onset reached?
         const int64_t next = lastStepDone + 1;
-        if (ppq < stepOnset (next, p)) return;
+        if (ppq < stepOnset (next, p)) { scheduleNext (p); return; }
         lastStepDone = next;
+        nextEvent = -1.0e9;                      // look again at the next sample
 
         const int step = (int) (((next % Pattern::steps) + Pattern::steps) % Pattern::steps);
         if (pattern == nullptr) return;
@@ -616,6 +712,18 @@ private:
         pending.push_back ({ stepOnset (next, p) + pattern->gateBeats (*n), id });
         prevSlide = n->slide;
     }
+
+    /** Nothing happens before this time, so the sequencer sleeps until then. */
+    void scheduleNext (const Params& p)
+    {
+        nextEvent = stepOnset (lastStepDone + 1, p);
+        for (auto& e : pending) nextEvent = std::min (nextEvent, e.offPpq);
+    }
+
+    static constexpr int chorusTail = 4096;
+    float cutoffCoef = 0.002f, pumpCoef = 0.01f, gainDb = -1000.0f, outGain = 1.0f;
+    int silentFor = chorusTail; bool wasSilent = true;
+    double nextEvent = -1.0e9;
 
     float sr = 44100.0f;
     Voice voice;
