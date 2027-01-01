@@ -84,3 +84,21 @@ Page "NACHTBASS Sounds 2": 16 basses, each with its own sound and its own two ba
 Measured like round one: mean distance 5.3, smallest 2.0 (reference one-shots: 6.4 and 4.2). Juno-Puls and Sync-Biss were dropped as too similar. Not judged by ear by Claude.
 
 The layers are mixed offline in Python. The plugin has one voice and cannot play these sounds yet; the liked ones need a second mid layer, a knock and a split pump in the engine. The generator is unchanged (version 1).
+
+Result: all 16 discarded, no notes. Draft 4 A (same notes as B, but the user's own one-shots) is liked. So that groove works and the invented sounds do not.
+
+## Yardstick: rebuilding five one-shots (2 Jan 2027)
+
+`tools/fit.cpp` searches engine settings for a reference note (differential evolution, 27 bands by about 30 points in time). `tools/ab_clones.py` writes original and rebuilt note back to back and plays the draft 4 groove with both.
+
+| One-shot | Engine voices | Distance |
+|---|---|---|
+| Sub | 1 | 1.8 dB |
+| Blue | 1 | 1.7 dB |
+| Darker | 1 | 2.3 dB |
+| Organ | 2 (1 voice: 3.8) | 2.9 dB |
+| Being Low | 2 (1 voice: 4.1) | 3.3 dB |
+
+Different originals are 8 to 43 dB apart on the same scale. Weak spots: the first 50 ms of Organ (up to 12 dB too much between 146 and 585 Hz) and of Being Low (its octave drop is not hit), and quiet tails and noise after the note. Numbers only, not judged by ear. The plugin has one voice, so Organ and Being Low need a second one there.
+
+These sounds are a test. They must not go into the product: the rights are open, and the Splice terms (2.3.1.4 e) forbid to "re-record or re-produce" their sounds.
