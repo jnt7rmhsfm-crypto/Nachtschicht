@@ -59,3 +59,7 @@ Gemessen (Korrelation des Lautstärkeverlaufs pro Sechzehntel, Abstand der Terzb
 - Energie von 250 bis 1000 Hz: im Schnitt 18 %, bei den Referenzen 4 bis 12 %. Die Notizen "unsauber" und "Klang schlecht" betreffen Metal Dirt und Grit Roller.
 
 Vermutung: Die Regeln "Platz für die Kick" und die kurzen Notenlängen drücken alle Familien in dasselbe Muster. Nicht bewiesen, denn auch die behaltenen Proben haben kurze Noten.
+
+## Entwürfe 1: sechs Beispiele nach Referenzen (1. Januar 2027)
+
+`tools/preview.cpp` und `tools/preview.py`. Von Hand geschrieben, kein Blindtest und nicht aus dem Generator. Zweck: Sound und Groove abstimmen, bevor der Generator geändert wird. Aus den fünf Referenzsounds und vier Referenzloops kommen nur Bereiche (Obertonverlauf, Notenlänge, Dichte), keine Noten, Samples oder angepassten Kopien. C-Moll, 126 bis 129 BPM.
