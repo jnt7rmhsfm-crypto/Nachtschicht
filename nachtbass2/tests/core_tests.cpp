@@ -8,6 +8,7 @@
 #include <string>
 #include <thread>
 #include "Engine.h"
+#include "Generator.h"
 #include "MidiFile.h"
 #include "TestPattern.h"
 #include "BassPresets.h"     // v5, read only: its 63 presets are the sound reference
@@ -22,6 +23,7 @@ static int failed = 0;
 static void check (bool ok, const std::string& what) { printf ("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str()); if (! ok) ++failed; }
 
 using namespace nb2;
+constexpr uint64_t frozenFingerprint = 0x2030ec33d634fc46ull;      // new value only together with a new generatorVersion
 
 struct Out { std::vector<float> l, r; };
 static Out play (const Pattern& p, const Params& prm, double sr, double seconds, int block, double startPpq = 0, int key = 9, float from = -1, float to = -1, double bpm = 128)
@@ -68,10 +70,10 @@ static Params fromV5 (const nb::Params& o)
     p.volumeDb = o.volumeDb; p.trimDb = o.trimDb;
     return p;
 }
-struct Sound { std::string name; Params p; };
-static const std::vector<Sound>& sounds()
+struct Reference { std::string name; Params p; };
+static const std::vector<Reference>& v5Sounds()
 {
-    static const auto v = [] { std::vector<Sound> s; for (auto& q : nb::presets()) s.push_back ({ q.name, fromV5 (q.p) }); return s; }();
+    static const auto v = [] { std::vector<Reference> s; for (auto& q : nb::presets()) s.push_back ({ q.name, fromV5 (q.p) }); return s; }();
     return v;
 }
 
@@ -86,10 +88,10 @@ static void v5Compare()
     }
     double worst = 0, cpuNew = 0, cpuOld = 0; std::string name; const double sr = 44100, inc = 128.0 / 60 / sr;
     const auto now = [] { return std::chrono::duration<double> (std::chrono::steady_clock::now().time_since_epoch()).count(); };
-    for (size_t i = 0; i < sounds().size(); ++i)
+    for (size_t i = 0; i < v5Sounds().size(); ++i)
     {
         const double t0 = now();
-        const auto o = play (a, sounds()[i].p, sr, 6, 256);
+        const auto o = play (a, v5Sounds()[i].p, sr, 6, 256);
         const double t1 = now();
         nb::Engine e; e.prepare (sr); e.setPattern (&b); std::vector<float> l (o.l.size()), r (o.l.size()); std::vector<nb::MidiEvent> none;
         for (size_t pos = 0; pos < l.size(); pos += 256)
@@ -99,10 +101,10 @@ static void v5Compare()
         }
         cpuNew += t1 - t0; cpuOld += now() - t1;
         const double d = std::abs (db (rms (o.l, 0, o.l.size())) - db (rms (l, 0, l.size())));
-        if (d > worst) { worst = d; name = sounds()[i].name; }
+        if (d > worst) { worst = d; name = v5Sounds()[i].name; }
     }
     printf ("      largest level difference to v5: %.2f dB (%s)\n", worst, name.c_str());
-    printf ("      CPU per instance: new %.2f %%, v5 %.2f %% of one core here\n", 100 * cpuNew / (6.0 * (double) sounds().size()), 100 * cpuOld / (6.0 * (double) sounds().size()));
+    printf ("      CPU per instance: new %.2f %%, v5 %.2f %% of one core here\n", 100 * cpuNew / (6.0 * (double) v5Sounds().size()), 100 * cpuOld / (6.0 * (double) v5Sounds().size()));
 #if NB2_OWN_FILTER
     printf ("      (own filter: level is not compared with v5)\n");
 #else
@@ -145,9 +147,9 @@ static void sound()
     std::vector<std::thread> workers;
     for (int w = 0; w < 4; ++w) workers.emplace_back ([&]
     {
-        for (int i; (i = next++) < (int) sounds().size();) for (double sr : { 44100.0, 48000.0, 96000.0 })
+        for (int i; (i = next++) < (int) v5Sounds().size();) for (double sr : { 44100.0, 48000.0, 96000.0 })
         {
-            const auto& q = sounds()[(size_t) i].p;
+            const auto& q = v5Sounds()[(size_t) i].p;
             for (float c : { 0.0f, 0.25f, 0.5f, 0.85f, 1.0f }) { ++runs; if (! finite (play (p, q, sr, 1.5, 256, 0, 9, c, c))) ++bad; }
             ++runs; if (! finite (play (p, q, sr, 3, 512, 0, 9, 0, 1))) ++bad;
         }
@@ -175,14 +177,14 @@ static void sound()
     }
     check (bad.load() == 0 && loudest <= 1.001 && alive, "sound: 2000 random knob settings while playing, random block sizes, still alive at the end");
 
-    const auto a = play (p, sounds()[0].p, 44100, 4, 64), b = play (p, sounds()[0].p, 44100, 4, 1024), c = play (p, sounds()[0].p, 44100, 4, 64);
+    const auto a = play (p, v5Sounds()[0].p, 44100, 4, 64), b = play (p, v5Sounds()[0].p, 44100, 4, 1024), c = play (p, v5Sounds()[0].p, 44100, 4, 64);
     double diff = 0; for (size_t i = 0; i < a.l.size(); ++i) diff = std::max (diff, (double) std::abs (a.l[i] - b.l[i]));
     check (a.l == c.l, "sound: two renders are identical"); printf ("      block size 64 against 1024: largest difference %.6f\n", diff);
     check (diff < 0.001, "sound: block size does not change the sound");
 
     // velocity: one long note
     double lev[2]; int i = 0;
-    for (float v : { 0.33f, 1.0f }) { Pattern q; q.bars = 1; Note n; n.length = barTicks / 2; n.velocity = v; q.notes = { n }; Params s = sounds()[0].p; s.pump = 0; const auto o = play (q, s, 44100, 0.8, 256); lev[i++] = db (rms (o.l, 2000, 30000)); }
+    for (float v : { 0.33f, 1.0f }) { Pattern q; q.bars = 1; Note n; n.length = barTicks / 2; n.velocity = v; q.notes = { n }; Params s = v5Sounds()[0].p; s.pump = 0; const auto o = play (q, s, 44100, 0.8, 256); lev[i++] = db (rms (o.l, 2000, 30000)); }
     printf ("      ghost note (33 %%) is %.1f dB below an accent\n", lev[1] - lev[0]);
     check (lev[1] - lev[0] > 8 && lev[1] - lev[0] < 20, "sound: ghost notes are clearly quieter than accents");
 }
@@ -190,7 +192,7 @@ static void sound()
 static void position()
 {
     // jump during playback: from there on it must sound like a fresh start at that position
-    const auto p = testPattern(); const auto s = sounds()[2].p; const double sr = 48000, inc = 128.0 / 60 / sr;
+    const auto p = testPattern(); const auto s = v5Sounds()[2].p; const double sr = 48000, inc = 128.0 / 60 / sr;
     int wrong = 0;
     for (double target : { 17.0, 18.5, 3.25, 30.0, 64.0 })
     {
@@ -224,6 +226,66 @@ static void position()
     check (late == 0, "position: notes start on their grid position from any song position");
 }
 
+static void generator()
+{
+    std::atomic<int> bad { 0 }, unequal { 0 }; std::vector<std::thread> workers;
+    std::array<std::array<std::map<uint32_t, int>, 4>, numFamilies> mains {};
+    std::array<std::map<int, int>, numFamilies> snd;
+    for (int f = 0; f < numFamilies; ++f) workers.emplace_back ([&, f]
+    {
+        for (uint64_t s = 1; s <= 2000; ++s)
+        {
+            const auto a = Generator::make (s, f);
+            if (Generator::broken (a) != nullptr || a.family != f || a.why.size() < 8) ++bad;
+            if (s <= 100 && ! (a == Generator::make (s, f))) ++unequal;
+            for (size_t k = 0; k < 4; ++k) ++mains[(size_t) f][k][onsets (a.roles[k])];
+            ++snd[(size_t) f][a.sound];
+            const auto p = arrange (a); int end = 0;
+            for (auto& n : p.notes) { if (n.start < end || n.length <= 0 || n.start + n.micro < 0 || n.velocity < 0.2f || n.velocity > 1) ++bad; end = n.start + n.length; }
+            if (p.bars != 8 || p.notes.size() > Loop::maxNotes) ++bad;
+        }
+    });
+    for (auto& w : workers) w.join();
+    check (bad == 0, "generator: 8000 scenes keep all rules and the signature of their family");
+    check (unequal == 0, "generator: same seed, same scene");
+    bool wide = true;
+    for (size_t f = 0; f < numFamilies; ++f)
+    {
+        int top = 0; for (auto& m : mains[f][0]) top = std::max (top, m.second);
+        printf ("      %-15s main rhythms %4zu, most frequent %.1f %%, fills %4zu, sounds %zu (of 2000 seeds)\n", familyNames[f], mains[f][0].size(), top / 20.0, mains[f][3].size(), snd[f].size());
+        wide &= mains[f][0].size() >= 60 && top <= 200 && snd[f].size() >= 5;
+    }
+    check (wide, "generator: every family has at least 60 main rhythms, none above 10 %");
+
+    for (int f = -1; f < numFamilies; ++f)
+    {
+        std::vector<Scene> h; int over = 0; double sum = 0; const int clicks = 60;
+        for (int i = 0; i < clicks; ++i)
+        {
+            auto s = Generator::next (9000 + (uint64_t) i, h, f); int near = 0;
+            for (size_t k = h.size() > 12 ? h.size() - 12 : 0; k < h.size(); ++k) near = std::max (near, sameRhythm (s, h[k]));
+            over += near > Generator::maxSame; sum += near; h.push_back (s);
+        }
+        printf ("      60 clicks, %-15s nearest of the last 12: mean %.0f %% same rhythm, above 60 %%: %d\n", f < 0 ? "all families:" : familyNames[f], sum / clicks, over);
+        if (f < 0) check (over == 0, "generator: clicks in a row stay below 60 % same rhythm");
+    }
+    uint64_t hash = 1469598103934665603ull;
+    for (int f = 0; f < numFamilies; ++f) for (uint64_t s = 1; s <= 50; ++s) for (auto& n : arrange (Generator::make (s, f)).notes)
+        for (int v : { n.start, n.length, n.micro, n.semi, (int) std::lround (n.velocity * 100), (int) n.glide }) hash = (hash ^ (uint64_t) (v + 1000)) * 1099511628211ull;
+    printf ("      generator version %d, fingerprint %016llx\n", generatorVersion, (unsigned long long) hash);
+    check (hash == frozenFingerprint, "generator: seeds give the frozen notes of this version");
+
+    // the sounds: in tune, same loudness, alive over the whole cutoff range
+    const auto p = arrange (Generator::make (3, OneGap)); bool ok = true; double lo = 100, hi = -100;
+    for (auto& s : sounds())
+    {
+        for (double sr : { 44100.0, 48000.0, 96000.0 }) ok &= finite (play (p, s.p, sr, 3, 512, 0, 9, 0, 1));
+        const auto o = play (p, s.p, 44100, 7.5, 512); const double l = db (rms (o.l, 0, o.l.size())); lo = std::min (lo, l); hi = std::max (hi, l);
+    }
+    check (ok, "sounds: all ten finite at 3 sample rates over the full cutoff range");
+    printf ("      plain level of the ten sounds: %.1f to %.1f dB\n", lo, hi);
+}
+
 static void clockRules()
 {
     Clock c; bool ok = true; const double b = 0.05;
@@ -248,7 +310,7 @@ static void clockRules()
                 const double at = i * n * inc + (pass ? 0.0427 * (roll (2001) - 1000) / 1000 : 0), now = k.advance (true, true, at, n * inc);
                 if (i > 0) largestStep = std::max (largestStep, std::abs (now - end));
                 end = now + k.beats;
-                e.process (l.data(), r.data(), n, sounds()[0].p, { now, 128, true, k.beats }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0);
+                e.process (l.data(), r.data(), n, v5Sounds()[0].p, { now, 128, true, k.beats }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0);
                 auto& o = pass ? rough : clean; o.insert (o.end(), l.begin(), l.end());
             }
             if (pass) check (k.jumps == 0, "clock: position errors up to 20 ms are no jumps");
@@ -265,7 +327,7 @@ static void clockRules()
     for (int i = 0; i < 4000; ++i)
     {
         const double bpm = 100 + 60 * std::abs (std::sin (i * 0.01)), inc = bpm / 60 / 48000;
-        e.process (l.data(), r.data(), 256, sounds()[0].p, { ppq, bpm, true }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0);
+        e.process (l.data(), r.data(), 256, v5Sounds()[0].p, { ppq, bpm, true }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0);
         ppq += 256 * inc; double d = std::abs (std::fmod (ppq * ppqn, 32.0 * ppqn) - e.tick.load()); d = std::min (d, 32.0 * ppqn - d); wrong += d > 2;
     }
     check (wrong == 0, "position: right in every block while the tempo changes");
@@ -282,7 +344,7 @@ static void changes()
         if (i == 200) e.loops.publish (b);
         const double bar = std::floor (ppq / 4);
         counting = true;
-        e.process (l.data(), r.data(), 128, sounds()[1].p, { ppq, 128, true }, i % 50 == 0 ? &on : &off, i % 25 == 0 ? 1 : 0, i > 3000 ? Mode::Midi : Mode::Pattern, Start::Transport, 9, 0.1f);
+        e.process (l.data(), r.data(), 128, v5Sounds()[1].p, { ppq, 128, true }, i % 50 == 0 ? &on : &off, i % 25 == 0 ? 1 : 0, i > 3000 ? Mode::Midi : Mode::Pattern, Start::Transport, 9, 0.1f);
         counting = false;
         if (i == 200 && ! e.loops.waiting() && std::floor ((ppq + 128 * inc) / 4) == bar) early = true;
         ppq += 128 * inc;
@@ -295,16 +357,16 @@ static void changes()
 
     // Note trigger: silent without a held note, sounding with one
     Engine t; t.prepare (sr); t.loops.publish (a); double quiet = 0, loud = 0; ppq = 0;
-    for (int i = 0; i < 800; ++i) { t.process (l.data(), r.data(), 128, sounds()[0].p, { ppq, 128, true }, &on, i == 400 ? 1 : 0, Mode::Pattern, Start::NoteHeld, 9, 0); ppq += 128 * inc; (i < 400 ? quiet : loud) += rms (l, 0, 128); }
+    for (int i = 0; i < 800; ++i) { t.process (l.data(), r.data(), 128, v5Sounds()[0].p, { ppq, 128, true }, &on, i == 400 ? 1 : 0, Mode::Pattern, Start::NoteHeld, 9, 0); ppq += 128 * inc; (i < 400 ? quiet : loud) += rms (l, 0, 128); }
     check (quiet == 0 && loud > 1, "trigger: pattern plays only while a note is held");
     MidiEvent panic { 0, false, -1, 0 };
-    for (int i = 0; i < 400; ++i) { t.process (l.data(), r.data(), 128, sounds()[0].p, { ppq, 128, true }, &panic, i == 0 ? 1 : 0, Mode::Pattern, Start::NoteHeld, 9, 0); ppq += 128 * inc; }
+    for (int i = 0; i < 400; ++i) { t.process (l.data(), r.data(), 128, v5Sounds()[0].p, { ppq, 128, true }, &panic, i == 0 ? 1 : 0, Mode::Pattern, Start::NoteHeld, 9, 0); ppq += 128 * inc; }
     check (rms (l, 0, 128) == 0, "trigger: all notes off silences it");
 }
 
 int main()
 {
-    keys(); midi(); v5Compare(); sound(); clockRules(); position(); changes();
+    keys(); midi(); generator(); v5Compare(); sound(); clockRules(); position(); changes();
     printf ("%s\n", failed ? "FAILED" : "all tests passed");
     return failed != 0;
 }
