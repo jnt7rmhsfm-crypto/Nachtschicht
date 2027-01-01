@@ -37,3 +37,25 @@ Nachrechnen: `python3 tools/hoertest.py <nb2_render> "<Seed-Text>" <Ordner>`
 
 Kerze 22:00 UTC, Schlusskurs `47799.0`. Ausgelost wurde einmal, ersetzt wurde nichts.
 SHA-256 der Auflösung: `dda6007836ad05e8c12bb17b92819beb3ad966a7e30fb005b364ee694e38380a`
+
+## Ergebnis Hörtest 1: nicht bestanden (1. Januar 2027)
+
+Abgebrochen nach 13 von 20 Proben. 10 bewertet: 3 behalten, 3 vielleicht, 4 verwerfen (Grenze war 3). Gesamturteil: Sounds sehr schlecht, alle sehr ähnlich, nicht passend zum Genre.
+
+| Familie | behalten | vielleicht | verwerfen | nur Notiz oder offen |
+|---|---|---|---|---|
+| Ghost Roller | 2 | 1 | 0 | 2 |
+| One Gap | 1 | 1 | 0 | 3 |
+| Late Push | 0 | 1 | 3 | 1 |
+| Offbeat Anchor | 0 | 0 | 1 | 4 |
+
+Gemessen (Korrelation des Lautstärkeverlaufs pro Sechzehntel, Abstand der Terzband-Spektren):
+
+- Familien kaum unterscheidbar: Korrelation innerhalb einer Familie 0.30, zwischen Familien 0.24.
+- Drums machen die Proben ähnlicher: nur Bass 0.25, mit Drums 0.59. Tempo war immer 128, die Tonart wechselte (6 Tonarten).
+- Der Klang war nicht gleich: Abstand 6.9 dB, bei den 4 Referenzloops 5.0 dB.
+- Keine der 20 Proben hat eine Note auf der Eins, alle 4 Referenzloops haben eine.
+- Die Noten füllen im Schnitt 31 % der Zeit, in den Referenzloops 41 bis 85 %.
+- Energie von 250 bis 1000 Hz: im Schnitt 18 %, bei den Referenzen 4 bis 12 %. Die Notizen "unsauber" und "Klang schlecht" betreffen Metal Dirt und Grit Roller.
+
+Vermutung: Die Regeln "Platz für die Kick" und die kurzen Notenlängen drücken alle Familien in dasselbe Muster. Nicht bewiesen, denn auch die behaltenen Proben haben kurze Noten.
