@@ -69,3 +69,5 @@ Rückmeldung: richtige Richtung, es fehlen Chops und langgezogene Töne. Runde 2
 Runde 3 (`preview round3`): drei Entwürfe nach der Messung von sechs Referenzsongs. Gemeinsam ist den meisten: die Tonhöhe fällt von oben in die Note, wenige saubere Teiltöne, Noten zwischen den Kicks. Übernommen ist nur diese Machart, keine Notenfolge.
 
 Probe 4 (`tools/song_draft.py`): 16 Takte aus allen Vorlagen, Chops, fallende und langgezogene Noten, Orgel-Antwort, Fill. Version A spielt die gleichen Noten mit den Original-One-Shots, nur als Hörvergleich und nie fürs Produkt. Version B ist der eigene Synth. Zweck: trennen, ob Sound oder Groove noch nicht stimmt.
+
+Rückmeldung zu Probe 4: In B klingt alles gleich. Ursache (`tools/compare_layers.py`): alle Lagen trugen denselben Sub-Sinus, drei von sechs waren fast reine Sinustöne, die Orgel lag nicht höher wie im Original. Neue Lagen 8 bis 13 in `preview.cpp`: kleinster Klangabstand 3.2 dB (vorher 2.4, Originale 1.6), Mittel 6.8 dB (vorher 6.5, Originale 6.9). Die Noten sind unverändert.

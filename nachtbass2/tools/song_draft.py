@@ -9,8 +9,8 @@ from trims import level
 BPM, SR = 128, h.SR
 STEP = 15 / BPM
 # layer: engine sound, one-shot, bend in semitones and its time
-LAYERS = {'chop': (0, 'bass_one_shot_sub', 2, .02), 'dark': (2, 'one_shot_darker', 1.5, .02), 'fall': (1, 'bass_blue', 5, .045),
-          'pull': (1, 'bass_blue', 4, .13), 'low': (4, 'sub_being_low', 3, .03), 'organ': (3, 'oneshot_organ', 1, .02)}
+LAYERS = {'chop': (8, 'bass_one_shot_sub', 2, .02), 'dark': (9, 'one_shot_darker', 1.5, .02), 'fall': (10, 'bass_blue', 5, .045),
+          'pull': (11, 'bass_blue', 4, .13), 'low': (12, 'sub_being_low', 3, .03), 'organ': (13, 'oneshot_organ', 1, .02)}
 def bar(n, *ev): return [(n * 16 + s, l, p, v, k) for s, l, p, v, k in ev]
 GROOVE = [(2, .8, 0, .95, 'chop'), (3, .6, 0, .6, 'chop'), (5, 2.7, 0, 1, 'fall'), (10, .8, 0, .95, 'dark'), (11, .6, 0, .6, 'chop'), (13, 2.7, 0, 1, 'fall')]
 ANSWER = [(2, .8, 0, .95, 'chop'), (3, .6, 0, .6, 'chop'), (5, 2.7, 3, 1, 'fall'), (9, 6, -2, 1, 'pull')]
