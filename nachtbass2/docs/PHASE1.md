@@ -76,3 +76,11 @@ Rückmeldung zu Probe 4: In B klingt alles gleich. Ursache (`tools/compare_layer
 
 Nur der Klang wird bewertet: Gefällt mir, Verbessern, Weg. `tools/candidates.cpp` erzeugt 28 Klangarten mit je 60 Varianten, `tools/pick_sounds.py` verwirft unsaubere und dünne und wählt die 18 verschiedensten (kleinster Abstand 3.8, Mittel 5.8; die fünf Vorlagen untereinander 4.2 und 6.4). Ob ein Klang gut ist, misst das nicht. Auswahl (Klangart:Variante, `tools/sound_test.py` mischt die Reihenfolge fest):
 1:43 4:15 5:44 6:14 7:7 8:45 11:29 12:58 13:26 14:1 15:40 16:40 17:18 18:42 21:17 23:48 26:29 27:34
+
+## Sounds, second round (2 Jan 2027)
+
+Page "NACHTBASS Sounds 2": 16 basses, each with its own sound and its own two bar groove. Built from the researched rules with `tools/layers.cpp` and `tools/layered.py`: clean sub, mid layer with its own filter movement (only this one is saturated), short knock. The kick ducks the sub by 85 % and the mids by 25 %. Bass and percussion swing together. At most three pitches per groove, quiet notes are darker.
+
+Measured like round one: mean distance 5.3, smallest 2.0 (reference one-shots: 6.4 and 4.2). Juno-Puls and Sync-Biss were dropped as too similar. Not judged by ear by Claude.
+
+The layers are mixed offline in Python. The plugin has one voice and cannot play these sounds yet; the liked ones need a second mid layer, a knock and a split pump in the engine. The generator is unchanged (version 1).
