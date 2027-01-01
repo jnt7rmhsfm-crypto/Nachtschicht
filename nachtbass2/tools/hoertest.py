@@ -6,7 +6,7 @@ import hashlib, json, os, re, subprocess, sys, tempfile
 import numpy as np
 from trims import level
 
-SR, BPM, BASS, FINAL = 48000, 128, -19.0, -14.0
+SR, BPM, BASS, FINAL = 48000, 128, -19.0, -15.0
 
 def read(path):
     d = open(path, 'rb').read(); return np.frombuffer(d[44:], np.float32).reshape(-1, 2).astype(np.float64)

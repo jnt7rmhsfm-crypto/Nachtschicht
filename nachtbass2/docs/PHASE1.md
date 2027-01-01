@@ -25,10 +25,15 @@ eine der sechs besten wird genommen. Der Klang richtet sich nach der Länge der 
   SHA-256 davon, erste 16 Hex-Stellen, ist der Seed für Noten, Klänge, Tonarten und Reihenfolge.
   (Zuerst war der Kurs von Binance um 21:56 UTC vorgesehen. Binance verweigerte den Abruf, es wurde nichts ausgelost. Generator unverändert.)
 - **Kein Austausch:** Es gibt eine einzige Auslosung. Ein Beispiel wird nur bei einem technischen Defekt ersetzt, und das steht dann im Bericht.
-- **Lautheit:** Bass überall gleich laut, gleiche Drums, jede Mischung auf -14 LUFS.
+- **Lautheit:** Bass überall gleich laut, gleiche Drums, jede Mischung auf -15 LUFS. (Vorgesehen waren -14. Eine Probe wäre damit leicht übersteuert, darum sind alle 20 um 1 dB leiser.)
 - **Anonym:** Dateien heissen 01 bis 20. Familie, Klang und Seed stehen nur in der Auflösung. Ihre SHA-256 wird vor dem Test genannt.
 - **Bewertung:** behalten, vielleicht, verwerfen.
 - **Ziel gesamt:** mindestens 12 behalten, höchstens 3 verwerfen.
 - **Ziel je Familie:** mindestens 3 von 5 behalten, höchstens 1 verwerfen. Eine Familie, die das verfehlt, wird überarbeitet.
 
 Nachrechnen: `python3 tools/hoertest.py <nb2_render> "<Seed-Text>" <Ordner>`
+
+## Auslosung
+
+Kerze 22:00 UTC, Schlusskurs `47799.0`. Ausgelost wurde einmal, ersetzt wurde nichts.
+SHA-256 der Auflösung: `dda6007836ad05e8c12bb17b92819beb3ad966a7e30fb005b364ee694e38380a`
