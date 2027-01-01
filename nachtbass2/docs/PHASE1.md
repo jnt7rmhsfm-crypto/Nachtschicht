@@ -67,3 +67,5 @@ Vermutung: Die Regeln "Platz für die Kick" und die kurzen Notenlängen drücken
 Rückmeldung: richtige Richtung, es fehlen Chops und langgezogene Töne. Runde 2 (`preview round2`): vier Entwürfe, je Familie einer, mit Gruppen kurzer Noten (halbe Sechzehntel) gegen Töne von 4 bis 8 Sechzehnteln, teils mit Slide.
 
 Runde 3 (`preview round3`): drei Entwürfe nach der Messung von sechs Referenzsongs. Gemeinsam ist den meisten: die Tonhöhe fällt von oben in die Note, wenige saubere Teiltöne, Noten zwischen den Kicks. Übernommen ist nur diese Machart, keine Notenfolge.
+
+Probe 4 (`tools/song_draft.py`): 16 Takte aus allen Vorlagen, Chops, fallende und langgezogene Noten, Orgel-Antwort, Fill. Version A spielt die gleichen Noten mit den Original-One-Shots, nur als Hörvergleich und nie fürs Produkt. Version B ist der eigene Synth. Zweck: trennen, ob Sound oder Groove noch nicht stimmt.

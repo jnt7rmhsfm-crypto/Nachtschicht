@@ -115,11 +115,23 @@ static const std::vector<Draft> round3 {
 
 int main (int argc, char** argv)
 {
-    if (argc != 3) { printf ("usage: preview one|loops|round2|round3 <dir>\n"); return 1; }
+    if (argc != 3) { printf ("usage: preview one|loops|round2|round3|score <dir>\n"); return 1; }
     const std::string dir = std::string (argv[2]) + "/"; const auto sounds = makeSounds (std::string (argv[1]) != "loops" ? 0.16f : 0.06f);
     if (std::string (argv[1]) == "one")
     {
         for (size_t i = 0; i < sounds.size(); ++i) { Pattern p; p.bars = 1; p.notes = { { 4 * stepTicks, 3 * stepTicks } }; p.notes[0].velocity = 0.95f; auto s = sounds[i]; s.pump = 0; bass (p, s, 128, dir + std::to_string (i) + ".wav"); }
+        return 0;
+    }
+    if (std::string (argv[1]) == "score")          // parts from stdin: "part sound pitchEnv pitchDecay bpm bars", then "step len semi vel glide" lines, "end"
+    {
+        int part, sound, bars; float env, decay; double bpm;
+        while (scanf (" part%d %d %f %f %lf %d", &part, &sound, &env, &decay, &bpm, &bars) == 6)
+        {
+            Pattern p; p.bars = bars; double step, len; int semi, glide; float vel;
+            while (scanf (" %lf %lf %d %f %d", &step, &len, &semi, &vel, &glide) == 5) { Note n; n.start = (int) std::lround (step * stepTicks); n.length = (int) std::lround (len * stepTicks); n.semi = semi; n.velocity = vel; n.ghost = vel < .5f; n.glide = glide; p.notes.push_back (n); }
+            if (scanf (" end") != 0) return 1;
+            auto prm = sounds[(size_t) sound]; prm.pitchEnv = env; prm.pitchDecay = decay; bass (p, prm, bpm, dir + "part" + std::to_string (part) + ".wav");
+        }
         return 0;
     }
     int no = 0;
