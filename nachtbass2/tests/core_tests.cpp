@@ -227,7 +227,7 @@ static void position()
 static void clockRules()
 {
     Clock c; bool ok = true; const double b = 0.05;
-    for (double at : { 0.0, 0.05, 17.0, 17.05, 3.0 }) ok &= c.advance (true, true, at, b) == at;
+    for (double at : { 0.0, 0.05, 17.0, 17.05, 3.0 }) ok &= std::abs (c.advance (true, true, at, b) - at) < 1e-9;
     check (ok, "clock: follow uses the song position exactly");
     // free: a one bar song loop is heard as bars 1 to 8
     Clock f; double last = 0; ok = true;
@@ -235,6 +235,30 @@ static void clockRules()
     check (ok, "clock: free running plays all 8 bars over a 1 bar song loop");
     last = f.advance (false, true, 6.5, b); check (std::abs (std::remainder (last - 6.5, 4.0)) < 1e-9, "clock: free running stays on the host's beat after a jump");
     Clock s; for (int i = 0; i < 100; ++i) last = s.advance (true, false, 0, b); check (std::abs (last - 99 * b) < 1e-9, "clock: runs on its own while the host is stopped");
+
+    // hosts report the position inexactly: +-20 ms errors must not cut notes or make steps
+    {
+        const double inc = 128.0 / 60 / 48000; const int n = 300, blocks = 1600;
+        std::vector<float> clean, rough; double largestStep = 0;
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            Engine e; e.prepare (48000); e.loops.publish (testPattern()); Clock k; std::vector<float> l ((size_t) n), r ((size_t) n); double end = 0;
+            for (int i = 0; i < blocks; ++i)
+            {
+                const double at = i * n * inc + (pass ? 0.0427 * (roll (2001) - 1000) / 1000 : 0), now = k.advance (true, true, at, n * inc);
+                if (i > 0) largestStep = std::max (largestStep, std::abs (now - end));
+                end = now + k.beats;
+                e.process (l.data(), r.data(), n, sounds()[0].p, { now, 128, true, k.beats }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0);
+                auto& o = pass ? rough : clean; o.insert (o.end(), l.begin(), l.end());
+            }
+            if (pass) check (k.jumps == 0, "clock: position errors up to 20 ms are no jumps");
+        }
+        // loudness of every sixteenth stays the same: no note cut short, none doubled
+        double worst = 0; const double step = 0.25 / inc;
+        for (int st = 2; (st + 1) * step < (double) clean.size(); ++st) { const double a = rms (clean, (size_t) (st * step), (size_t) ((st + 1) * step)), b = rms (rough, (size_t) (st * step), (size_t) ((st + 1) * step)); if (a > 0.02) worst = std::max (worst, std::abs (db (a) - db (b))); }
+        printf ("      position errors: largest level change of a note %.2f dB, largest step %.1e beats\n", worst, largestStep);
+        check (worst < 1.5 && largestStep < 1e-9, "position: every note complete although the host position is inexact");
+    }
 
     // tempo change during playback: position still right, no note lost
     const auto p = testPattern(); Engine e; e.prepare (48000); e.loops.publish (p); std::vector<float> l (256), r (256); double ppq = 0; int wrong = 0;

@@ -31,12 +31,12 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     nb2::Engine engine;
+    nb2::Clock clock;
     std::atomic<double> hostPpq { -1 };      // for the display, -1 = host stopped
 
 private:
     std::vector<std::atomic<float>*> raw;    // sound parameters, same order as the table in Processor.cpp
     std::atomic<float> *mode, *start, *key, *follow, *swing;
-    nb2::Clock clock;
     std::array<nb2::MidiEvent, 1024> events;
     double sr = 44100;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioProcessor)

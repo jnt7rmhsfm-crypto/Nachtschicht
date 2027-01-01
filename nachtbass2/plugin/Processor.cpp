@@ -77,7 +77,7 @@ public:
         title.setText ("NACHTBASS STUDIO   Phase 0 test build " JucePlugin_VersionString, dontSendNotification);
         title.setFont (FontOptions (17.0f, Font::bold)); title.setColour (Label::textColourId, Colour (0xff58d68d));
         status.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 14.0f, Font::plain));
-        setSize (560, 640); startTimerHz (20);
+        setSize (680, 640); startTimerHz (20);
     }
     void paint (Graphics& g) override { g.fillAll (Colour (0xff1d2022)); }
     void resized() override { auto r = getLocalBounds(); title.setBounds (r.removeFromTop (34).reduced (8, 2)); status.setBounds (r.removeFromTop (28).reduced (8, 2)); list.setBounds (r); }
@@ -87,7 +87,8 @@ private:
     {
         proc.engine.loops.collect();
         const double song = proc.hostPpq.load(); const int t = proc.engine.tick.load();
-        status.setText ("Song " + (song < 0 ? String ("stopped") : place (song)) + "    Pattern " + (t < 0 ? String ("silent") : place ((double) t / nb2::ppqn)), dontSendNotification);
+        status.setText ("Song " + (song < 0 ? String ("stopped") : place (song)) + "    Pattern " + (t < 0 ? String ("silent") : place ((double) t / nb2::ppqn))
+                        + "    Jumps " + String (proc.clock.jumps.load()) + "    Host drift " + String (proc.clock.largestDrift.load() * 60000.0 / 128.0, 1) + " ms", dontSendNotification);
     }
     StudioProcessor& proc;
     GenericAudioProcessorEditor list;
@@ -105,7 +106,7 @@ StudioProcessor::StudioProcessor()
     engine.loops.publish (nb2::testPattern());
 }
 
-void StudioProcessor::prepareToPlay (double sampleRate, int) { sr = sampleRate; engine.prepare (sampleRate); clock = {}; }
+void StudioProcessor::prepareToPlay (double sampleRate, int) { sr = sampleRate; engine.prepare (sampleRate); clock.reset(); }
 
 void StudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
@@ -127,6 +128,7 @@ void StudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
     }
     hostPpq.store (t.running ? host : -1, std::memory_order_relaxed);
     t.ppq = clock.advance (follow->load() > 0.5f, t.running, host, n * t.bpm / 60.0 / sr);
+    t.beats = clock.beats;
 
     int count = 0;
     for (const auto m : midi)

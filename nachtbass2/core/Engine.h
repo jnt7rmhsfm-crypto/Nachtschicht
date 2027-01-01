@@ -8,25 +8,40 @@
 namespace nb2
 {
 struct MidiEvent { int offset; bool on; int note; float velocity; };   // on = false, note = -1: all notes off
-struct Transport { double ppq = 0, bpm = 128; bool running = false; };   // ppq at the first sample of the block
+struct Transport { double ppq = 0, bpm = 128; bool running = false; double beats = 0; };   // ppq at the first sample; beats = block length from Clock, 0 = from bpm
 enum class Mode { Pattern = 0, Midi = 1 };
 enum class Start { NoteHeld = 0, Transport = 1 };
 
-/** Where the pattern is, in beats. Follow: exactly the song position. Free: keeps running through jumps and
-    short song loops, but always stays on the host's beat within the bar. */
+/** Where the pattern is, in beats. Follow: the song position. Free: keeps running through jumps and
+    short song loops, but always stays on the host's beat within the bar.
+    Hosts report the position with small errors. Those are no jumps: the clock never steps, it runs a little
+    faster or slower until it fits again. Only a difference above maxDrift is a real jump. */
 class Clock
 {
 public:
+    static constexpr double maxDrift = 0.1;      // beats, 47 ms at 128 BPM
+    std::atomic<int> jumps { 0 };                // for the display
+    std::atomic<double> largestDrift { 0 };
+    double beats = 0;                            // length of the current block after correction
+
+    void reset() { next = 0; ran = false; jumps = 0; largestDrift = 0; }
     double advance (bool follow, bool hostRuns, double hostPpq, double blockBeats, double beatsPerBar = 4)
     {
         double now = next;
-        if (hostRuns)
+        beats = blockBeats;
+        if (hostRuns && ! ran) now = hostPpq;
+        else if (hostRuns)
         {
-            if (follow || ! ran) now = hostPpq;
-            else now += std::remainder (hostPpq - now, beatsPerBar);
+            const double off = follow ? hostPpq - now : std::remainder (hostPpq - now, beatsPerBar);
+            if (std::abs (off) > maxDrift) { now += off; jumps.fetch_add (1, std::memory_order_relaxed); }
+            else
+            {
+                beats += std::clamp (off * 0.1, -0.5 * blockBeats, 0.5 * blockBeats);
+                if (std::abs (off) > largestDrift.load (std::memory_order_relaxed)) largestDrift.store (std::abs (off), std::memory_order_relaxed);
+            }
         }
         ran = hostRuns;
-        next = now + blockBeats;
+        next = now + beats;
         return now;
     }
 private:
@@ -96,7 +111,7 @@ public:
     void process (float* L, float* R, int num, const Params& p, const Transport& tr, const MidiEvent* midi, int numMidi,
                   Mode mode, Start start, int key, float swing)
     {
-        const double ppqInc = tr.bpm / 60.0 / sr;
+        const double ppqInc = tr.beats > 0 && num > 0 ? tr.beats / num : tr.bpm / 60.0 / sr;
         if (cutoff < 0) cutoff = p.cutoff;
         if (p.volumeDb + p.trimDb != gainDb) { gainDb = p.volumeDb + p.trimDb; outGain = std::pow (10.0f, gainDb / 20.0f); }
         const float pumpInv = 1.0f / std::max (p.pumpLen, 0.05f);
