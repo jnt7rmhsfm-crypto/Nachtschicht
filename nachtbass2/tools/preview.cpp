@@ -1,4 +1,4 @@
-// Six drafts to agree on sound and groove before the generator changes. preview one <dir> | preview loops <dir>
+// Six drafts to agree on sound and groove before the generator changes. preview one <dir> | preview loops <dir> | preview round2 <dir>
 // The sounds are own settings of this engine. From the references only ranges were taken (how many overtones,
 // how long a note holds, how the filter closes), never notes, waveforms or a fitted copy.
 #include <cstdio>
@@ -25,13 +25,13 @@ static void bass (const Pattern& p, const Params& prm, double bpm, const std::st
     wav (path, { l.begin() + n, l.begin() + 2 * n }, { r.begin() + n, r.begin() + 2 * n });
 }
 
-struct Ev { int step, len, semi; float vel; bool glide = false; };
+struct Ev { int step; double len; int semi; float vel; bool glide = false; };
 using Phrase = std::vector<Ev>;                                         // two bars, steps 0..31
 struct Draft { const char* name; int sound; double bpm; Phrase a, b, turn; };   // form: a b a turn
 
-static std::vector<Params> makeSounds()
+static std::vector<Params> makeSounds (float slide)
 {
-    Params base; base.drift = 0.05f; base.detune = 0.05f; base.velFilter = 0.4f; base.aRelease = 0.05f; base.dynamics = 0.9f; base.pump = 0.55f; base.pumpLen = 0.4f; base.chorus = 0; base.dreck = 0; base.drive = 0.0f;
+    Params base; base.drift = 0.05f; base.detune = 0.05f; base.velFilter = 0.4f; base.aRelease = 0.05f; base.dynamics = 0.9f; base.pump = 0.55f; base.pumpLen = 0.4f; base.chorus = 0; base.dreck = 0; base.glide = slide; base.drive = 0.0f;
     std::vector<Params> v;
     { auto p = base; p.sub = 1.0f; p.biss = 0.16f; p.fBase = 60; p.fEnv = 0.25f; p.fDecay = 0.10f; p.reso = 0.05f; p.bissHp = 50; p.subWarm = 0; p.punch = 0.12f; p.aDecay = 1.5f; p.aSustain = 0.85f; v.push_back (p); }        // 0 clean sub
     { auto p = base; p.sub = 0.85f; p.biss = 0.75f; p.fBase = 75; p.fEnv = 0.62f; p.fDecay = 0.40f; p.reso = 0.10f; p.bissHp = 45; p.subWarm = 0; p.punch = 0.10f; p.aDecay = 1.2f; p.aSustain = 0.85f; v.push_back (p); }       // 1 round saw that closes
@@ -74,20 +74,40 @@ static const std::vector<Draft> drafts {
       { {0,2,0,1}, {2,2,0,.75f}, {5,2,0,.9f}, {7,1,0,.6f}, {8,3,3,.95f}, {16,2,-4,1}, {18,2,-4,.75f}, {21,2,-2,.9f}, {23,1,-2,.6f}, {24,3,-2,.95f}, {30,1,-2,.7f}, {31,1,-1,.85f} } },
 };
 
+// Round 2: chops (half a sixteenth, in groups) against long drawn notes that ring over the kick or slide into the next pitch
+static const std::vector<Draft> round2 {
+    { "Offbeat Anchor, Chops dann lang", 2, 128,
+      { {2,.6,0,1}, {3,.5,0,.7f}, {6,.6,0,1}, {7,.5,0,.7f}, {10,.6,0,1}, {11,.5,3,.75f}, {13,.5,0,.7f}, {14,.6,0,1}, {18,5,0,1,true}, {23,5,3,.95f,true}, {28,2,0,.9f}, {30,.6,-2,.95f} },
+      { {2,.6,0,1}, {3,.5,0,.7f}, {6,.6,0,1}, {7,.5,0,.7f}, {10,.6,0,1}, {11,.5,3,.75f}, {13,.5,0,.7f}, {14,.6,0,1}, {18,5,0,1,true}, {23,7,-5,1}, {30,.6,-2,.95f} },
+      { {2,.6,0,1}, {3,.5,0,.7f}, {6,.6,0,1}, {7,.5,0,.7f}, {10,7,5,1,true}, {17,5,3,.95f,true}, {22,3,0,.95f}, {26,.6,0,1}, {27,.5,0,.7f}, {29,.5,-2,.8f}, {30,.6,-2,1}, {31,.5,-1,.85f} } },
+    { "Ghost Roller, Dreier-Chops", 4, 128,
+      { {0,.6,0,1}, {1,.5,0,.5f}, {2,.5,0,.6f}, {3,.6,0,.95f}, {5,.5,0,.5f}, {6,.6,0,.9f}, {8,7,0,1}, {16,.6,0,1}, {17,.5,0,.5f}, {18,.5,0,.6f}, {19,.6,0,.95f}, {21,.5,0,.5f}, {22,.6,3,.9f}, {24,7,-2,1} },
+      { {0,.6,0,1}, {1,.5,0,.5f}, {2,.5,0,.6f}, {3,.6,0,.95f}, {5,.5,0,.5f}, {6,.6,0,.9f}, {8,7,0,1}, {16,.6,0,1}, {17,.5,0,.5f}, {18,.5,0,.6f}, {19,.6,0,.95f}, {22,3,1,.95f,true}, {25,6,0,1} },
+      { {0,.6,0,1}, {1,.5,0,.5f}, {2,.5,0,.6f}, {3,.6,0,.95f}, {5,.5,0,.5f}, {6,.6,0,.9f}, {8,7,-4,1}, {16,6,-2,1}, {24,.6,0,1}, {25,.5,0,.6f}, {26,.6,3,.95f}, {27,.5,3,.6f}, {28,.6,-2,.95f}, {30,.6,-2,1}, {31,.5,-2,.7f} } },
+    { "Late Push, lang gezogen", 1, 128,
+      { {5,.6,0,.9f}, {6,.5,0,.7f}, {8,.6,0,.9f}, {10,.6,3,1}, {11,.5,0,.7f}, {13,.5,0,.8f}, {15,8,0,1}, {25,.5,0,.7f}, {26,.6,0,.95f}, {28,.6,-2,.9f}, {31,5.5,0,1} },
+      { {5,.6,0,.9f}, {6,.5,0,.7f}, {8,.6,0,.9f}, {10,.6,3,1}, {11,.5,0,.7f}, {13,.5,0,.8f}, {15,6,3,1,true}, {21,5,0,1}, {28,.6,-2,.9f}, {29,.5,-2,.7f}, {31,5.5,0,1} },
+      { {5,.6,0,.9f}, {6,.5,0,.7f}, {8,.6,0,.9f}, {10,.6,3,1}, {11,.5,3,.7f}, {13,.5,5,.8f}, {15,8,-4,1,true}, {23,5,-2,1}, {29,.5,-2,.8f}, {31,5.5,0,1} } },
+    { "One Gap, Orgel-Chops und Slide", 3, 127,
+      { {0,.6,0,1}, {2,.6,0,.9f}, {3,.5,0,.7f}, {5,.6,3,.95f}, {7,.6,0,.9f}, {16,6,0,1,true}, {22,5,-2,1}, {29,.5,-2,.7f}, {30,.6,-2,.9f} },
+      { {0,.6,0,1}, {2,.6,0,.9f}, {3,.5,0,.7f}, {5,.6,3,.95f}, {7,.6,0,.9f}, {16,6,5,1,true}, {22,5,3,1}, {29,.5,0,.7f}, {30,.6,0,.9f} },
+      { {0,.6,0,1}, {2,.6,0,.9f}, {3,.5,0,.7f}, {5,.6,3,.95f}, {7,.6,0,.9f}, {16,4,-4,1,true}, {20,8,-5,1}, {28,.6,-2,.9f}, {29,.5,-2,.7f}, {30,.6,-2,.95f}, {31,.5,-1,.8f} } },
+};
+
 int main (int argc, char** argv)
 {
-    if (argc != 3) { printf ("usage: preview one|loops <dir>\n"); return 1; }
-    const std::string dir = std::string (argv[2]) + "/"; const auto sounds = makeSounds();
+    if (argc != 3) { printf ("usage: preview one|loops|round2 <dir>\n"); return 1; }
+    const std::string dir = std::string (argv[2]) + "/"; const auto sounds = makeSounds (std::string (argv[1]) == "round2" ? 0.16f : 0.06f);
     if (std::string (argv[1]) == "one")
     {
         for (size_t i = 0; i < sounds.size(); ++i) { Pattern p; p.bars = 1; p.notes = { { 4 * stepTicks, 3 * stepTicks } }; p.notes[0].velocity = 0.95f; auto s = sounds[i]; s.pump = 0; bass (p, s, 128, dir + std::to_string (i) + ".wav"); }
         return 0;
     }
     int no = 0;
-    for (auto& d : drafts)
+    for (auto& d : std::string (argv[1]) == "round2" ? round2 : drafts)
     {
         Pattern p; p.bars = 8; int at = 0;
-        for (auto* ph : { &d.a, &d.b, &d.a, &d.turn }) { for (auto& e : *ph) { Note n; n.start = (at + e.step) * stepTicks; n.length = e.len * stepTicks; n.semi = e.semi; n.velocity = e.vel; n.accent = e.vel >= .95f; n.ghost = e.vel < .5f; n.glide = e.glide; p.notes.push_back (n); } at += 32; }
+        for (auto* ph : { &d.a, &d.b, &d.a, &d.turn }) { for (auto& e : *ph) { Note n; n.start = (at + e.step) * stepTicks; n.length = (int) std::lround (e.len * stepTicks); n.semi = e.semi; n.velocity = e.vel; n.accent = e.vel >= .95f; n.ghost = e.vel < .5f; n.glide = e.glide; p.notes.push_back (n); } at += 32; }
         const std::string name = "0" + std::to_string (++no);
         bass (p, sounds[(size_t) d.sound], d.bpm, dir + name + ".wav");
         const auto m = midiFile (p, 0, d.bpm); FILE* f = fopen ((dir + name + ".mid").c_str(), "wb"); fwrite (m.data(), 1, m.size(), f); fclose (f);

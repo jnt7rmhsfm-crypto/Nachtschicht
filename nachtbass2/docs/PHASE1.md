@@ -63,3 +63,5 @@ Vermutung: Die Regeln "Platz für die Kick" und die kurzen Notenlängen drücken
 ## Entwürfe 1: sechs Beispiele nach Referenzen (1. Januar 2027)
 
 `tools/preview.cpp` und `tools/preview.py`. Von Hand geschrieben, kein Blindtest und nicht aus dem Generator. Zweck: Sound und Groove abstimmen, bevor der Generator geändert wird. Aus den fünf Referenzsounds und vier Referenzloops kommen nur Bereiche (Obertonverlauf, Notenlänge, Dichte), keine Noten, Samples oder angepassten Kopien. C-Moll, 126 bis 129 BPM.
+
+Rückmeldung: richtige Richtung, es fehlen Chops und langgezogene Töne. Runde 2 (`preview round2`): vier Entwürfe, je Familie einer, mit Gruppen kurzer Noten (halbe Sechzehntel) gegen Töne von 4 bis 8 Sechzehnteln, teils mit Slide.
