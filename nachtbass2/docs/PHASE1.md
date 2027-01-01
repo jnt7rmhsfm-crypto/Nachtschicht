@@ -71,3 +71,8 @@ Runde 3 (`preview round3`): drei Entwürfe nach der Messung von sechs Referenzso
 Probe 4 (`tools/song_draft.py`): 16 Takte aus allen Vorlagen, Chops, fallende und langgezogene Noten, Orgel-Antwort, Fill. Version A spielt die gleichen Noten mit den Original-One-Shots, nur als Hörvergleich und nie fürs Produkt. Version B ist der eigene Synth. Zweck: trennen, ob Sound oder Groove noch nicht stimmt.
 
 Rückmeldung zu Probe 4: In B klingt alles gleich. Ursache (`tools/compare_layers.py`): alle Lagen trugen denselben Sub-Sinus, drei von sechs waren fast reine Sinustöne, die Orgel lag nicht höher wie im Original. Neue Lagen 8 bis 13 in `preview.cpp`: kleinster Klangabstand 3.2 dB (vorher 2.4, Originale 1.6), Mittel 6.8 dB (vorher 6.5, Originale 6.9). Die Noten sind unverändert.
+
+## Soundbewertung 1 (2. Januar 2027)
+
+Nur der Klang wird bewertet: Gefällt mir, Verbessern, Weg. `tools/candidates.cpp` erzeugt 28 Klangarten mit je 60 Varianten, `tools/pick_sounds.py` verwirft unsaubere und dünne und wählt die 18 verschiedensten (kleinster Abstand 3.8, Mittel 5.8; die fünf Vorlagen untereinander 4.2 und 6.4). Ob ein Klang gut ist, misst das nicht. Auswahl (Klangart:Variante, `tools/sound_test.py` mischt die Reihenfolge fest):
+1:43 4:15 5:44 6:14 7:7 8:45 11:29 12:58 13:26 14:1 15:40 16:40 17:18 18:42 21:17 23:48 26:29 27:34
