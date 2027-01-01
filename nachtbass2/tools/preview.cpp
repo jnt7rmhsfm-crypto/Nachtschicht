@@ -1,4 +1,4 @@
-// Six drafts to agree on sound and groove before the generator changes. preview one <dir> | preview loops <dir> | preview round2 <dir>
+// Six drafts to agree on sound and groove before the generator changes. preview one <dir> | preview loops <dir> | preview round2|round3 <dir>
 // The sounds are own settings of this engine. From the references only ranges were taken (how many overtones,
 // how long a note holds, how the filter closes), never notes, waveforms or a fitted copy.
 #include <cstdio>
@@ -38,6 +38,9 @@ static std::vector<Params> makeSounds (float slide)
     { auto p = base; p.sub = 0.55f; p.biss = 1.0f; p.fBase = 220; p.fEnv = 0.10f; p.fDecay = 0.15f; p.reso = 0.35f; p.bissHp = 45; p.subWarm = 0.1f; p.detune = 0.1f; p.aDecay = 1.0f; p.aSustain = 0.85f; p.aRelease = 0.03f; v.push_back (p); }   // 2 dark and broad
     { auto p = base; p.sub = 0.5f; p.biss = 1.0f; p.model = 6; p.farbe = 0.0f; p.catchOct = 1; p.fBase = 130; p.fEnv = 0.45f; p.fDecay = 0.45f; p.reso = 0.05f; p.bissHp = 60; p.subWarm = 0; p.aDecay = 0.9f; p.aSustain = 0.7f; p.detune = 0; v.push_back (p); }     // 3 organ
     { auto p = base; p.sub = 0.85f; p.biss = 0.70f; p.fBase = 62; p.fEnv = 0.95f; p.fDecay = 0.16f; p.reso = 0.12f; p.bissHp = 45; p.subWarm = 0.1f; p.punch = 0.35f; p.aDecay = 1.0f; p.aSustain = 0.85f; v.push_back (p); }      // 4 knock with a low tail
+    { auto p = base; p.sub = 0.85f; p.biss = 0.55f; p.fBase = 70; p.fEnv = 0.55f; p.fDecay = 0.20f; p.reso = 0.1f; p.bissHp = 45; p.subWarm = 0.1f; p.punch = 0; p.pitchEnv = 6; p.pitchDecay = 0.045f; p.aDecay = 1.2f; p.aSustain = 0.85f; v.push_back (p); }          // 5 every note falls into its pitch
+    { auto p = base; p.sub = 0.65f; p.biss = 1.0f; p.model = 6; p.farbe = 0.35f; p.catchOct = -1; p.fBase = 260; p.fEnv = 0.25f; p.fDecay = 0.25f; p.reso = 0.05f; p.bissHp = 70; p.subWarm = 0; p.punch = 0; p.detune = 0; p.pitchEnv = 1.2f; p.pitchDecay = 0.025f; p.aDecay = 1.5f; p.aSustain = 0.85f; v.push_back (p); }   // 6 organ with a fifth on top
+    { auto p = base; p.sub = 0.8f; p.biss = 0.9f; p.model = 4; p.farbe = 0.10f; p.catchOct = 1; p.fBase = 220; p.fEnv = 0.25f; p.fDecay = 0.2f; p.reso = 0.05f; p.bissHp = 60; p.subWarm = 0; p.punch = 0; p.pitchEnv = 2; p.pitchDecay = 0.025f; p.aDecay = 0.5f; p.aSustain = 0.5f; v.push_back (p); }                       // 7 two clean octaves, short bend
     return v;
 }
 
@@ -94,17 +97,33 @@ static const std::vector<Draft> round2 {
       { {0,.6,0,1}, {2,.6,0,.9f}, {3,.5,0,.7f}, {5,.6,3,.95f}, {7,.6,0,.9f}, {16,4,-4,1,true}, {20,8,-5,1}, {28,.6,-2,.9f}, {29,.5,-2,.7f}, {30,.6,-2,.95f}, {31,.5,-1,.8f} } },
 };
 
+// Round 3: what the reference songs have in common (a bend from above into the note, clean low partials, notes between the kicks)
+static const std::vector<Draft> round3 {
+    { "Late Push, fallender Bass", 5, 128,
+      { {2,.8,0,.9f}, {5,2.6,0,1}, {10,.8,0,.9f}, {11,.7,0,.6f}, {13,2.6,0,1}, {18,.8,0,.9f}, {21,2.6,3,1}, {26,.8,0,.9f}, {27,.7,0,.6f}, {29,2.6,-2,1} },
+      { {2,.8,0,.9f}, {5,2.6,0,1}, {10,.8,0,.9f}, {11,.7,0,.6f}, {13,2.6,0,1}, {18,.8,0,.9f}, {21,5.5,-4,1}, {29,2.6,-2,1} },
+      { {2,.8,0,.9f}, {5,2.6,0,1}, {10,.8,0,.9f}, {11,.7,0,.6f}, {13,6,3,1,true}, {19,2.6,0,1}, {23,.8,0,.7f}, {25,2.6,-2,1}, {29,.8,-2,.7f}, {30,1.6,-5,1} } },
+    { "Ghost Roller, Quint-Orgel mit Slide", 6, 130,
+      { {1,1,0,.9f}, {2,1.6,0,1}, {5,1,0,.85f}, {6,1.6,0,1}, {9,1,0,.85f}, {10,1.6,3,1}, {13,2.6,0,1}, {17,1,0,.9f}, {18,1.6,0,1}, {21,2.6,5,1,true}, {24,3.5,0,.95f}, {30,1.6,-2,1} },
+      { {1,1,0,.9f}, {2,1.6,0,1}, {5,1,0,.85f}, {6,1.6,0,1}, {9,1,0,.85f}, {10,1.6,3,1}, {13,2.6,0,1}, {17,1,-2,.9f}, {18,1.6,-2,1}, {21,7,0,1}, {30,1.6,-2,1} },
+      { {1,1,0,.9f}, {2,1.6,0,1}, {5,1,0,.85f}, {6,1.6,0,1}, {9,1,0,.85f}, {10,1.6,3,1}, {13,2.6,0,1}, {17,5,7,1,true}, {22,5,0,1}, {29,.7,-2,.8f}, {30,1.6,-5,1} } },
+    { "One Gap, kurzer Bend", 7, 128,
+      { {0,1.5,0,1}, {3,.8,0,.9f}, {4,1.5,0,.9f}, {6,.8,3,.9f}, {7,1.5,0,1}, {16,1.5,0,1}, {19,.8,0,.9f}, {20,1.5,0,.9f}, {22,.8,-2,.9f}, {23,4.5,-5,1}, {30,1.5,-2,.95f} },
+      { {0,1.5,0,1}, {3,.8,0,.9f}, {4,1.5,0,.9f}, {6,.8,3,.9f}, {7,1.5,0,1}, {16,1.5,-4,1}, {19,.8,-4,.9f}, {20,1.5,-4,.9f}, {22,.8,-2,.9f}, {23,4.5,-2,1}, {30,1.5,-2,.95f} },
+      { {0,1.5,0,1}, {3,.8,0,.9f}, {4,1.5,0,.9f}, {6,.8,3,.9f}, {7,1.5,0,1}, {16,1.5,5,1}, {19,.8,3,.9f}, {20,1.5,0,.9f}, {23,1.5,-2,.95f}, {26,4.5,-5,1} } },
+};
+
 int main (int argc, char** argv)
 {
-    if (argc != 3) { printf ("usage: preview one|loops|round2 <dir>\n"); return 1; }
-    const std::string dir = std::string (argv[2]) + "/"; const auto sounds = makeSounds (std::string (argv[1]) == "round2" ? 0.16f : 0.06f);
+    if (argc != 3) { printf ("usage: preview one|loops|round2|round3 <dir>\n"); return 1; }
+    const std::string dir = std::string (argv[2]) + "/"; const auto sounds = makeSounds (std::string (argv[1]) != "loops" ? 0.16f : 0.06f);
     if (std::string (argv[1]) == "one")
     {
         for (size_t i = 0; i < sounds.size(); ++i) { Pattern p; p.bars = 1; p.notes = { { 4 * stepTicks, 3 * stepTicks } }; p.notes[0].velocity = 0.95f; auto s = sounds[i]; s.pump = 0; bass (p, s, 128, dir + std::to_string (i) + ".wav"); }
         return 0;
     }
     int no = 0;
-    for (auto& d : std::string (argv[1]) == "round2" ? round2 : drafts)
+    for (auto& d : std::string (argv[1]) == "round2" ? round2 : std::string (argv[1]) == "round3" ? round3 : drafts)
     {
         Pattern p; p.bars = 8; int at = 0;
         for (auto* ph : { &d.a, &d.b, &d.a, &d.turn }) { for (auto& e : *ph) { Note n; n.start = (at + e.step) * stepTicks; n.length = (int) std::lround (e.len * stepTicks); n.semi = e.semi; n.velocity = e.vel; n.accent = e.vel >= .95f; n.ghost = e.vel < .5f; n.glide = e.glide; p.notes.push_back (n); } at += 32; }
