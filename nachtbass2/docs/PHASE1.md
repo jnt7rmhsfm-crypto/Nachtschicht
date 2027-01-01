@@ -20,9 +20,10 @@ eine der sechs besten wird genommen. Der Klang richtet sich nach der Länge der 
 ## Regeln des Hörtests, festgelegt vor der Auslosung
 
 - **Umfang:** 20 Hörproben, 5 je Familie, je 8 Takte, 128 BPM.
-- **Auswahl:** Niemand wählt aus. Der Seed-Text ist `NACHTBASS Hörtest 1 | ` + Schlusskurs der Minutenkerze BTCUSDT
-  (Binance Futures) mit Beginn **1. Januar 2027, 21:56 UTC** (Zeichenkette wie geliefert). Diese Minute liegt nach dem Commit dieser Regeln.
+- **Auswahl:** Niemand wählt aus. Der Seed-Text ist `NACHTBASS Hörtest 1 | ` + Schlusskurs der Minutenkerze BTC
+  (Hyperliquid, Feld `c`, Zeichenkette wie geliefert) mit Beginn **1. Januar 2027, 22:00 UTC**. Diese Minute liegt nach dem Commit dieser Regeln.
   SHA-256 davon, erste 16 Hex-Stellen, ist der Seed für Noten, Klänge, Tonarten und Reihenfolge.
+  (Zuerst war der Kurs von Binance um 21:56 UTC vorgesehen. Binance verweigerte den Abruf, es wurde nichts ausgelost. Generator unverändert.)
 - **Kein Austausch:** Es gibt eine einzige Auslosung. Ein Beispiel wird nur bei einem technischen Defekt ersetzt, und das steht dann im Bericht.
 - **Lautheit:** Bass überall gleich laut, gleiche Drums, jede Mischung auf -14 LUFS.
 - **Anonym:** Dateien heissen 01 bis 20. Familie, Klang und Seed stehen nur in der Auflösung. Ihre SHA-256 wird vor dem Test genannt.
