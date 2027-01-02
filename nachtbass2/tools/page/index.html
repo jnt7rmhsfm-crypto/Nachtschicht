@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Nachtbass Prototyp 1</title>
+<meta name="claude:search" content="Hörseite für einen Tech-House-Bass-Prototyp. Man wählt einen von vier Grooves und einen von drei Sounds, schaltet während des Abspielens um und blendet Kick, Grundbass und Akzente einzeln ein oder aus. Dunkle Synthesizer-Oberfläche mit grüner Notenansicht, ähnlich einem Step-Sequencer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#17191b;--plate:#222628;--line:#3a4043;--ink:#e6ebe8;--dim:#a3ada9;--green:#58d68d;--amber:#e5b057}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:20px 16px 40px}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:700}p{margin:0;color:var(--dim);max-width:66ch}
+h2{font-size:15px;font-weight:500;color:var(--dim);margin:20px 0 8px}
+canvas{display:block;width:100%;height:250px;background:var(--plate);border-radius:8px;cursor:pointer;margin-top:18px}
+.row{display:grid;gap:8px}.four{grid-template-columns:repeat(4,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+button{font:inherit;font-weight:500;color:var(--ink);background:var(--plate);border:1px solid var(--line);border-radius:8px;min-height:52px;padding:6px 8px;cursor:pointer;line-height:1.2}
+button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#12201a}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:10px}#play{background:var(--green);color:#12201a;border-color:var(--green);font-size:20px;font-weight:700;min-height:60px}
+#a[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#241a06}
+#note{min-height:24px;margin-top:10px}
+@media(max-width:620px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.play{grid-template-columns:minmax(0,1fr)}.five{grid-template-columns:repeat(3,minmax(0,1fr))}canvas{height:210px}}
+</style></head><body><main>
+<h1>Nachtbass Prototyp 1</h1>
+<p>Alles lässt sich während des Abspielens umschalten. Ein anderer Sound spielt dieselben Noten, ein anderer Groove behält den Sound. 126 BPM, A-Moll, alle gleich laut.</p>
+<canvas id="view" tabindex="0" role="img" aria-label="Noten des gewählten Grooves, antippen springt an die Stelle"></canvas>
+<div class="play"><button id="play">Abspielen</button><div class="row three" id="layers"><button id="k" aria-pressed="true">Kick</button><button id="f" aria-pressed="true">Grundbass</button><button id="a" aria-pressed="true">Akzente</button></div></div>
+<p id="note" role="status"></p>
+<h2>Groove</h2><div class="row four" id="groove"></div>
+<h2>Sound</h2><div class="row three" id="sound"></div>
+<h2>Teil in Schleife</h2><div class="row five" id="part"></div>
+</main><script>
+{
+const $=i=>document.getElementById(i),names={groove:['1 Offbeat Anchor','2 Ghost Roller','3 Late Push','4 One Gap'],sound:['1 Tight Punch','2 Dirty Groove','3 Organ / Pluck'],part:['Alles','A Main','B Response','C Variation','D Fill']};
+const sel={groove:0,sound:0,part:0},on={k:true,f:true,a:true};let info,ctx,playing=[],began=0,from=0,running=false,token=0;const files={};
+const note=t=>$('note').textContent=t||'';
+for(const row in names)names[row].forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.ariaPressed=String(i===0);b.onclick=()=>{const p=where();sel[row]=i;[...$(row).children].forEach((c,j)=>c.ariaPressed=String(j===i));draw();if(running)start(p)};$(row).append(b)});
+for(const k in on)$(k).onclick=()=>{on[k]=!on[k];$(k).ariaPressed=String(on[k]);for(const p of playing)if(p.kind===k)p.gain.gain.setTargetAtTime(on[k]?1:0,ctx.currentTime,.008)};
+const range=()=>{const two=info.seconds/8;if(!sel.part)return[0,info.seconds];const i=info.grooves[sel.groove].form.indexOf('ABCD'[sel.part-1]);return[i*two,(i+1)*two]};
+const wrap=(p,[a,b])=>a+(((p-a)%(b-a))+(b-a))%(b-a);
+function where(){if(!info)return 0;const r=range();return running?wrap(from+ctx.currentTime-began,r):wrap(from,r)}
+function load(n){return files[n]||=fetch('a/'+n+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).catch(e=>{delete files[n];throw e})}
+async function start(pos){
+  const mine=++token,id='g'+(sel.groove+1)+'s'+(sel.sound+1),asked=ctx.currentTime;if(!files[id+'f'])note('Lädt …');
+  let b;try{b=await Promise.all([load('kick'),load(id+'f'),load(id+'a')])}catch(e){if(mine===token)note('Die Datei konnte nicht geladen werden. Bitte nochmals tippen.');return}
+  if(mine!==token)return;note('');const t=ctx.currentTime+.03,r=range(),p=wrap(pos+(playing.length?t-asked:0),r),old=playing;
+  for(const o of old){o.gain.gain.setTargetAtTime(0,t,.004);o.src.stop(t+.05)}
+  playing=['k','f','a'].map((kind,i)=>{const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=b[i];src.loop=true;src.loopStart=info.pad+r[0];src.loopEnd=info.pad+r[1];gain.gain.setValueAtTime(0,t);gain.gain.setTargetAtTime(on[kind]?1:0,t,.003);src.connect(gain).connect(ctx.destination);src.start(t,info.pad+p);return{kind,src,gain}});
+  began=t;from=p;running=true;$('play').textContent='Stopp';
+  for(let s=1;s<4;s++)for(const x of'fa')load('g'+(sel.groove+1)+'s'+s+x).catch(()=>{});
+}
+function stop(){from=where();token++;running=false;for(const o of playing){o.gain.gain.setTargetAtTime(0,ctx.currentTime,.006);o.src.stop(ctx.currentTime+.06)}playing=[];$('play').textContent='Abspielen'}
+$('play').onclick=()=>{if(!info)return;ctx||=new(window.AudioContext||webkitAudioContext)();ctx.resume();running?stop():start(where())};
+const c=$('view'),g=c.getContext('2d');
+function lines(){return c.clientWidth<700?4:2}
+function draw(){
+  if(!info)return;const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(c.width!==w*d|0||c.height!==h*d|0){c.width=w*d|0;c.height=h*d|0}g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  const L=lines(),per=8/L,G=info.grooves[sel.groove],m=10,top=22,H=(h-8)/L,W=(w-2*m)/per,r=range(),now=where();g.font='500 13px "Space Grotesk",sans-serif';
+  for(let i=0;i<8;i++){
+    const x0=m+(i%per)*W,y0=6+(i/per|0)*H,role='ABCD'.indexOf(G.form[i]),sec=info.seconds/8,act=i*sec>=r[0]-.001&&i*sec<r[1]-.001;g.globalAlpha=act?1:.28;
+    g.fillStyle='#a3ada9';g.fillText(G.form[i],x0+4,y0+13);g.strokeStyle='#3a4043';g.beginPath();for(let b=0;b<8;b++){const x=Math.round(x0+b*W/8)+.5;g.moveTo(x,y0+(b%4?top:4));g.lineTo(x,y0+H-4)}g.stroke();
+    const low=-6,all=27,nh=(H-top-4)/all;
+    for(const[on0,len,semi,vel,layer]of G.roles[role]){g.globalAlpha=(act?1:.28)*(.35+.65*vel);g.fillStyle=layer?'#e5b057':'#58d68d';const x=x0+on0/7680*W,y=y0+H-4-(semi-low+2)*nh;g.fillRect(x,y,Math.max(2.5,len*.86/7680*W),Math.max(4,nh*2))}
+    g.globalAlpha=1;if(now>=i*sec&&now<(i+1)*sec){g.fillStyle='#fff';g.fillRect(x0+(now/sec-i)*W-1,y0+2,2,H-6)}
+  }
+}
+c.onclick=e=>{if(!info)return;const b=c.getBoundingClientRect(),L=lines(),per=8/L,i=Math.min(L-1,(e.clientY-b.top)/b.height*L|0)*per+Math.max(0,Math.min(per-.001,(e.clientX-b.left-10)/(b.width-20)*per)),p=i*info.seconds/8;if(running)start(wrap(p,range()));else{from=wrap(p,range());draw()}};
+c.onkeydown=e=>{if(e.key===' '){e.preventDefault();$('play').click()}};
+const ro=new ResizeObserver(draw);ro.observe(c);
+(function tick(){if(running)draw();requestAnimationFrame(tick)})();
+fetch('grooves.json').then(r=>r.json()).then(j=>{info=j;draw()}).catch(()=>note('Die Noten konnten nicht geladen werden. Bitte die Seite neu laden.'));
+}
+</script></body></html>

@@ -414,6 +414,15 @@ static void techHouse()
     printf ("      fingerprint %016llx, same rhythm in two families at most %d %%\n", (unsigned long long) h, worst);
     check (h == grooveFingerprint, "grooves: fingerprint as frozen for this version"); check (worst <= 60, "grooves: families differ in rhythm, not only in tones");
 
+    bool fresh = true;
+    for (int f = 0; f < 4; ++f)
+    {
+        uint64_t seed = 1; std::vector<Pattern> heard;
+        for (int i = 0; i < 300; ++i) { const auto now = TechHouse::make (seed, f).roles[Main]; seed = TechHouse::next (seed, f); const auto then = TechHouse::make (seed, f).roles[Main]; fresh &= now != then; if (std::find (heard.begin(), heard.end(), then) == heard.end()) heard.push_back (then); }
+        printf ("      %-15s %d different main parts in 300 clicks\n", familyNames[f], (int) heard.size());
+    }
+    check (fresh, "grooves: every click on Generate brings another main part");
+
     // what the MIDI file says is what the engine plays: time and pitch of every free-standing note, both layers
     bool time = true, pitch = true, quiet = true; int timed = 0, tuned = 0; double late = 0;
     Params pure; pure.sub = 1; pure.biss = 0; pure.pump = 0; pure.subWarm = 0; pure.drift = 0; pure.punch = 0; pure.pitchEnv = 0; pure.glide = 0; pure.aDecay = 4; pure.aSustain = 1; pure.aRelease = 0.005f; pure.drive = 0;

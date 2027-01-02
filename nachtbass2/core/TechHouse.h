@@ -70,6 +70,14 @@ public:
         return g;
     }
 
+    /** The next seed whose main part is another one: a click on Generate is always heard. */
+    static uint64_t next (uint64_t seed, int family, int third = 3)
+    {
+        const auto now = make (seed, family, third).roles[Main];
+        for (int i = 0; i < 200; ++i) { seed = seed % 999999999 + 1; if (make (seed, family, third).roles[Main] != now) break; }
+        return seed;
+    }
+
     /** Hard rules. Returns the broken one or nullptr. */
     static const char* broken (const Groove& g)
     {

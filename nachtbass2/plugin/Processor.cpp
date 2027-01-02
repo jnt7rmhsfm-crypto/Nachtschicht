@@ -115,12 +115,7 @@ void StudioProcessor::setSeed (int64 s)
     { const ScopedLock sl (building); past.push_back (currentSeed); if (past.size() > 100) past.erase (past.begin()); currentSeed = s; }
     rebuild (true); updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
-void StudioProcessor::generate()
-{
-    auto s = currentSeed; const int f = (int) family->load(), third = scale->load() < 0.5f ? 3 : 4; const auto now = nb2::TechHouse::make ((uint64_t) s, f, third).roles;
-    for (int i = 0; i < 50; ++i) { s = s % 999999999 + 1; if (nb2::TechHouse::make ((uint64_t) s, f, third).roles != now) break; }
-    setSeed (s);
-}
+void StudioProcessor::generate() { setSeed ((int64) nb2::TechHouse::next ((uint64_t) currentSeed, (int) family->load(), scale->load() < 0.5f ? 3 : 4)); }
 void StudioProcessor::stepBack()
 {
     { const ScopedLock sl (building); if (past.empty()) return; currentSeed = past.back(); past.pop_back(); }
