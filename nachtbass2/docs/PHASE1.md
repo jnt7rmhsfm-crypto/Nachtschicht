@@ -125,3 +125,9 @@ Then three more around it (`easy.py` round 2): deeper, shorter, more open, each 
 Reference for the type: Kyle Watson remix of "Can I Ride", 130 BPM (measured 0 to 52 s and 96 to 111 s). Base from 22 s: one mono bass, root F#1, overtones 10 to 16 dB down that close within about 200 ms, no bend, notes of 2 to 3 steps between the kicks, moves to B1 and C2. From about 37 s short accents around 370 Hz on steps 4, 7 and 10 of each bar, a high stab once every four bars, a small fill at the bar end.
 
 Moreno: a base bass runs almost all the time, other bass sounds are the accents above it. `tools/accents.py`: four bars of our own base alone, then eight bars with accents (own notes, own sounds, nothing copied). Accents carry nothing below about 115 Hz. Base overtones are raised 5 dB offline, which equals a higher Biss level. The plugin has one voice and cannot play base and accents together yet.
+
+## Two layers (2 Jan 2027)
+
+Moreno on the accents: "nicht schlecht", but the accents are basses of their own and a separate layer, not part of the normal bass. `tools/two_layers.py`: a second full bass an octave up with its own sound and its own two bar pattern over the unchanged base. Files: 4 bars base, 4 bars second bass, 8 bars both.
+
+For the plugin this means a second voice in `core/Engine.h`, a second pattern in the generator with its own sound, level, mute and lock, and MIDI export per layer. CPU for the voice part roughly doubles (estimate, not measured). This goes beyond the generator approved as phase 1, so it needs Moreno's go-ahead first. Nothing of it is in the plugin.
