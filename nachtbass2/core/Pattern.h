@@ -14,6 +14,7 @@ struct Note
     int semi = 0;                        // relative to the root
     float velocity = 0.75f;
     bool accent = false, ghost = false, glide = false;   // glide: slides into the next note
+    int layer = 0;                       // 0 foundation, 1 accent: a bass of its own with its own voice
     bool operator== (const Note&) const = default;
 };
 

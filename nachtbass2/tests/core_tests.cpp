@@ -10,6 +10,8 @@
 #include "Engine.h"
 #include "Generator.h"
 #include "MidiFile.h"
+#include "Patches.h"
+#include "TechHouse.h"
 #include "TestPattern.h"
 #include "BassPresets.h"     // v5, read only: its 63 presets are the sound reference
 
@@ -24,6 +26,8 @@ static void check (bool ok, const std::string& what) { printf ("%s  %s\n", ok ? 
 
 using namespace nb2;
 constexpr uint64_t frozenFingerprint = 0x2030ec33d634fc46ull;      // new value only together with a new generatorVersion
+
+constexpr uint64_t grooveFingerprint = 0xf622ce7a1686463bull;                        // new value only together with a new techHouseVersion
 
 struct Out { std::vector<float> l, r; };
 static Out play (const Pattern& p, const Params& prm, double sr, double seconds, int block, double startPpq = 0, int key = 9, float from = -1, float to = -1, double bpm = 128)
@@ -364,9 +368,114 @@ static void changes()
     check (rms (l, 0, 128) == 0, "trigger: all notes off silences it");
 }
 
+// ---------------------------------------------------------------------------  Tech House grooves and the three two-voice sounds
+static std::vector<float> playGroove (const Pattern& p, const Params& f, const Params* a, float swing, int block = 256, double sr = 48000, double bpm = 126)
+{
+    Engine e; e.prepare (sr); e.loops.publish (p); const int n = (int) std::lround (p.bars * 240 / bpm * sr); std::vector<float> l ((size_t) n), r (l.size());
+    for (int pos = 0; pos < n; pos += block) e.process (&l[(size_t) pos], &r[(size_t) pos], std::min (block, n - pos), f, { pos * bpm / 60 / sr, bpm, true }, nullptr, 0, Mode::Pattern, Start::Transport, 9, swing, a);
+    return l;
+}
+struct MidiNote { int on, off, note, vel; };
+/** Reads a format 1 file back: notes per track. */
+static std::vector<std::vector<MidiNote>> readMidi (const std::vector<uint8_t>& f)
+{
+    std::vector<std::vector<MidiNote>> out; size_t i = 14;
+    while (i + 8 <= f.size())
+    {
+        const size_t end = i + 8 + ((size_t) f[i + 4] << 24 | (size_t) f[i + 5] << 16 | (size_t) f[i + 6] << 8 | f[i + 7]); i += 8; int t = 0; std::vector<MidiNote> notes;
+        while (i < end)
+        {
+            int d = 0; while (f[i] & 128) d = (d << 7) | (f[i++] & 127);
+            d = (d << 7) | f[i++]; t += d; const int st = f[i++];
+            if (st == 255) { const int len = f[i + 1]; i += 2 + (size_t) len; }
+            else if ((st & 0xf0) == 0x90 && f[i + 1] > 0) { notes.push_back ({ t, -1, f[i], f[i + 1] }); i += 2; }
+            else { for (auto& n : notes) if (n.off < 0 && n.note == f[i]) n.off = t; i += 2; }
+        }
+        out.push_back (notes); i = end;
+    }
+    return out;
+}
+
+static void techHouse()
+{
+    bool rules = true, same = true; int worst = 0; uint64_t h = 1469598103934665603ull; const auto mix = [&] (int v) { h = (h ^ (uint64_t) (uint32_t) v) * 1099511628211ull; };
+    for (uint64_t seed = 1; seed <= 1000; ++seed)
+    {
+        std::array<Groove, 4> g;
+        for (int f = 0; f < 4; ++f)
+        {
+            g[(size_t) f] = TechHouse::make (seed, f); rules &= TechHouse::broken (g[(size_t) f]) == nullptr && TechHouse::broken (TechHouse::make (seed, f, 4)) == nullptr; same &= g[(size_t) f] == TechHouse::make (seed, f);
+            for (auto& n : arrange (g[(size_t) f]).notes) { mix (n.start); mix (n.length); mix (n.semi); mix (n.micro); mix ((int) std::lround (n.velocity * 1000)); mix (n.layer); mix (n.glide); }
+            for (int o = 0; o < f; ++o) worst = std::max (worst, TechHouse::rhythm (g[(size_t) f].roles[Main], g[(size_t) o].roles[Main]));
+        }
+    }
+    check (rules, "grooves: 1000 seeds x 4 families x minor and major keep every rule");
+    check (same, "grooves: same seed, same groove");
+    printf ("      fingerprint %016llx, same rhythm in two families at most %d %%\n", (unsigned long long) h, worst);
+    check (h == grooveFingerprint, "grooves: fingerprint as frozen for this version"); check (worst <= 60, "grooves: families differ in rhythm, not only in tones");
+
+    // what the MIDI file says is what the engine plays: time and pitch of every free-standing note, both layers
+    bool time = true, pitch = true, quiet = true; int timed = 0, tuned = 0; double late = 0;
+    Params pure; pure.sub = 1; pure.biss = 0; pure.pump = 0; pure.subWarm = 0; pure.drift = 0; pure.punch = 0; pure.pitchEnv = 0; pure.glide = 0; pure.aDecay = 4; pure.aSustain = 1; pure.aRelease = 0.005f; pure.drive = 0;
+    Params mute = pure; mute.trimDb = -200;
+    const double perTick = 48000 * 60.0 / 126 / ppqn;
+    for (uint64_t seed = 1; seed <= 6; ++seed) for (int f = 0; f < 4; ++f)
+    {
+        const auto g = TechHouse::make (seed, f); const auto p = arrange (g); const auto file = readMidi (midiFileLayers (p, 9, 126, g.swing));
+        for (int layer = 0; layer < 2; ++layer)
+        {
+            const auto x = layer == 0 ? playGroove (p, pure, nullptr, g.swing) : playGroove (p, mute, &pure, g.swing); int end = 0;
+            std::vector<float> move (x.size()); for (size_t k = 24; k < x.size(); ++k) move[k] = x[k] - x[k - 24];       /* ignores the slow tail of the DC filter */ const auto& notes = file[(size_t) layer + 1];
+            quiet &= (int) notes.size() == (int) std::count_if (p.notes.begin(), p.notes.end(), [&] (auto& n) { return n.layer == layer; });
+            for (auto& n : notes)
+            {
+                const size_t on = (size_t) (n.on * perTick), off = std::min (x.size(), (size_t) (n.off * perTick)), before = (size_t) (end * perTick) + 2400;
+                if (n.on > 0 && before + 480 < on)
+                {
+                    quiet &= rms (move, before, on - 2) < 2.0e-3; size_t k = on > 480 ? on - 480 : 0; while (k < off && std::abs (move[k]) < 0.004f) ++k;
+                    const double ms = ((double) k - (double) on) / 48; late = std::max (late, std::abs (ms)); time &= std::abs (ms) < 3; ++timed;
+                }
+                double first = -1, last = -1; int periods = -1;
+                for (size_t k = on + 720; k + 1 < off; ++k) if (x[k] < 0 && x[k + 1] >= 0) { last = (double) k + x[k] / (double) (x[k] - x[k + 1]); if (first < 0) first = last; ++periods; }
+                if (periods >= 2) { const double semi = 69 + 12 * std::log2 (48000 * periods / (last - first) / 440) - n.note; pitch &= std::abs (semi) < 0.3; ++tuned; }
+                end = n.off;
+            }
+        }
+    }
+    printf ("      %d note starts timed, largest difference %.2f ms; %d pitches measured\n", timed, late, tuned);
+    check (time && timed > 500, "MIDI = audio: note starts"); check (pitch && tuned > 500, "MIDI = audio: pitches"); check (quiet, "MIDI = audio: same number of notes, silence where the file has none");
+
+    // sounds: any groove, both voices, no overload, same result with every block size
+    bool clean = true, sum = true, blocks = true, loud = true; double peak = 0;
+    for (auto& s : patches()) for (int f = 0; f < 4; ++f)
+    {
+        const auto g = TechHouse::make (1, f); const auto p = arrange (g); Params off = s.foundation; off.trimDb = -200;
+        const auto both = playGroove (p, s.foundation, &s.accent, g.swing), low = playGroove (p, s.foundation, nullptr, g.swing), high = playGroove (p, off, &s.accent, g.swing), other = playGroove (p, s.foundation, &s.accent, g.swing, 97);
+        for (size_t i = 0; i < both.size(); ++i) { clean &= std::isfinite (both[i]); peak = std::max (peak, (double) std::abs (both[i])); sum &= std::abs (both[i] - low[i] - high[i]) < 0.002; blocks &= std::abs (both[i] - other[i]) < 0.02; }
+        double a = 0, b = 0; for (float x : low) a = std::max (a, (double) std::abs (x)); for (float x : high) b = std::max (b, (double) std::abs (x));
+        printf ("      %-14s %-15s peak: foundation %.1f, accents %.1f dB\n", s.name, familyNames[f], db (a), db (b)); loud &= std::abs (db (a) - db (b)) < 9;
+    }
+    printf ("      highest peak of the 12 combinations %.1f dBFS\n", db (peak));
+    check (clean && peak < 0.8, "sounds: 12 combinations stay below the limiter"); check (sum, "sounds: foundation and accents are two separate voices"); check (loud, "sounds: both voices audible"); check (blocks, "sounds: same with another block size");
+    bool extreme = true;
+    for (auto& s : patches()) for (float cut : { 0.0f, 0.85f, 1.0f }) for (double sr : { 44100.0, 96000.0 })
+    { Params a = s.foundation, b = s.accent; a.cutoff = b.cutoff = cut; a.reso = b.reso = 1; for (float x : playGroove (TechHouse::make (1, 1).roles[Fill], a, &b, 0.18f, 64, sr)) extreme &= std::isfinite (x) && std::abs (x) <= 1; }
+    check (extreme, "sounds: cutoff 0, 85, 100 % with full resonance stay finite (the v5 fault)");
+
+    // change of sound and groove while playing: no memory work, the notes do not move
+    Engine e; e.prepare (48000); const auto g = TechHouse::make (1, 0); const auto p = arrange (g), q = arrange (TechHouse::make (2, 1)); e.loops.publish (p); std::vector<float> l (128), r (128); double ppq = 0; allocations = 0; bool ok = true;
+    for (int i = 0; i < 6000; ++i)
+    {
+        if (i == 3000) e.loops.publish (q);
+        const auto& s = patches()[(size_t) (i / 50 % 3)]; counting = true; e.process (l.data(), r.data(), 128, s.foundation, { ppq, 126, true }, nullptr, 0, Mode::Pattern, Start::Transport, 9, 0.1f, &s.accent); counting = false; ppq += 128 * 126.0 / 60 / 48000;
+        for (float x : l) ok &= std::isfinite (x) && std::abs (x) <= 1;
+    }
+    check (ok && allocations == 0, "sounds: changed 120 times while playing, finite, no memory work on the audio thread");
+}
+
 int main()
 {
-    keys(); midi(); generator(); v5Compare(); sound(); clockRules(); position(); changes();
+    keys(); midi(); generator(); v5Compare(); sound(); clockRules(); position(); changes(); techHouse();
     printf ("%s\n", failed ? "FAILED" : "all tests passed");
     return failed != 0;
 }

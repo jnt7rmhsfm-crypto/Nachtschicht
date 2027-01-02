@@ -40,6 +40,7 @@ struct Params
     float dreck = 0.0f;
     float bissHp = 110.0f;
     float pumpLen = 0.45f;     // beats until the pump is fully back up
+    float pumpBite = 1.0f;     // how much of the pump reaches the Biss layer (the sub always gets all of it)
     float dynamics = 1.0f;     // how much velocity changes the level (0 = not at all, 1 = a 30 % ghost is about 12 dB down)
     float volumeDb = 0.0f;
     float trimDb = 0.0f;       // per preset loudness match (not a host parameter)
