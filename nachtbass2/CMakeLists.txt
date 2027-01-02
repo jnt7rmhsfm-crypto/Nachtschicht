@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(NachtbassStudio VERSION 0.1.1)
+project(NachtbassStudio VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,7 +65,7 @@ if(NB2_PLUGIN)
 
   juce_add_console_app(nb2_plugin_tests PRODUCT_NAME "nb2_plugin_tests")
   target_sources(nb2_plugin_tests PRIVATE tests/plugin_tests.cpp)
-  target_compile_definitions(nb2_plugin_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
+  target_compile_definitions(nb2_plugin_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1)
   target_link_libraries(nb2_plugin_tests PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
   add_test(NAME plugin COMMAND nb2_plugin_tests $<TARGET_PROPERTY:NachtbassStudio_VST3,JUCE_PLUGIN_ARTEFACT_FILE>)
 endif()

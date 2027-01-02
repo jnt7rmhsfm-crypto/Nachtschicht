@@ -1,4 +1,4 @@
-// Loads the finished plugin file like a host does. Usage: nb2_plugin_tests <plugin file> [other plugin file for the ID check]
+// Loads the finished plugin file like a host does. Usage: nb2_plugin_tests <plugin file> [other plugin file for the ID check | -] [Nachtbass Studio 0.1.1 file]
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <cstdio>
 using namespace juce;
@@ -52,7 +52,7 @@ int main (int argc, char** argv)
     check (p != nullptr, "plugin loads"); if (p == nullptr) return 1;
     printf ("      %s, %s, id %s, %d parameters\n", d.name.toRawUTF8(), d.pluginFormatName.toRawUTF8(), d.createIdentifierString().toRawUTF8(), p->getParameters().size());
     check (d.name == "Nachtbass Studio", "name is Nachtbass Studio");
-    if (argc > 2)
+    if (argc > 2 && String (argv[2]) != "-")
     {
         PluginDescription o; auto old = load (f, File::getCurrentWorkingDirectory().getChildFile (String (argv[2])).getFullPathName(), &o);
         check (old != nullptr && o.uniqueId != d.uniqueId && o.name != d.name, "the old Nachtbass loads next to it, with another ID and name");
@@ -66,8 +66,35 @@ int main (int argc, char** argv)
             check (level (x) > 0.001 && level (y) > 0.001 && good (x) && good (y), "old and new play in the same host");
         }
     }
-    check (level (play (*p, 0, 1)) == 0, "silent without a note");
+    set (*p, "Start", 0); check (level (play (*p, 0, 1)) == 0, "silent without a note");
     set (*p, "Start", 1);
+
+    // grooves: wait for the message thread, it builds the pattern
+    // parameter changes reach the plugin with the next block, then its message thread builds the pattern
+    const auto settle = [&p] (AudioPluginInstance* q = nullptr) { play (q != nullptr ? *q : *p, 0, 0.05); MessageManager::getInstance()->runDispatchLoopUntil (150); };
+    const auto sameSound = [] (const std::vector<float>& v, const std::vector<float>& w) { for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i] - w[i]) > 1.0e-4f) return false; return v.size() == w.size(); };
+    settle(); const auto g1 = play (*p, 0, 8); MemoryBlock saved; p->getStateInformation (saved);
+    check (level (g1) > 0.01 && good (g1), "groove plays with the song");
+    std::vector<std::vector<float>> versions { g1 };
+    for (int f = 0; f < 4; ++f) for (int k = 0; k < 3; ++k)
+    {
+        if (f + k == 0) continue;
+        set (*p, "Groove", (float) f / 3); set (*p, "Sound", (float) k / 2); settle(); versions.push_back (play (*p, 0, 8));
+    }
+    bool all = true; for (size_t i = 0; i < versions.size(); ++i) { all &= good (versions[i]) && level (versions[i]) > 0.01; for (size_t j = 0; j < i; ++j) all &= ! sameSound (versions[i], versions[j]); }
+    check (all, "4 grooves x 3 sounds: 12 different, finite results");
+    p->setStateInformation (saved.getData(), (int) saved.getSize()); settle(); check (sameSound (g1, play (*p, 0, 8)), "state brings groove, sound and seed back");
+    set (*p, "Accents", 0); settle(); const auto bare = play (*p, 0, 8); check (good (bare) && ! sameSound (bare, g1), "accents can be switched off, the foundation stays"); check (level (bare) > 0.01, "foundation works alone"); set (*p, "Accents", 0.8f);
+    if (argc > 3)
+    {
+        auto old = load (f, File::getCurrentWorkingDirectory().getChildFile (String (argv[3])).getFullPathName()); check (old != nullptr && old->getPluginDescription().version == "0.1.1", "Nachtbass Studio 0.1.1 loads");
+        set (*old, "Start", 1); set (*old, "Cutoff", 0.62f); set (*old, "Resonance", 0.4f); set (*old, "Oscillator", 1); MemoryBlock m; old->getStateInformation (m);
+        auto fresh2 = load (f, File::getCurrentWorkingDirectory().getChildFile (String (argv[1])).getFullPathName()); fresh2->setStateInformation (m.getData(), (int) m.getSize()); settle (fresh2.get());
+        bool same = true; for (int i = 0; i < old->getParameters().size(); ++i) if (auto* x = param (*fresh2, old->getParameters()[i]->getName (64))) same &= std::abs (x->getValue() - old->getParameters()[i]->getValue()) < 1.0e-5f; else same = false;
+        check (same, "0.1.1 project: every old parameter is there with its value"); const auto u = play (*old, 0, 8), v = play (*fresh2, 0, 8); double off = 0; for (size_t i = 0; i < u.size(); ++i) off = jmax (off, (double) std::abs (u[i] - v[i]));
+        printf ("      level %.4f and %.4f, largest difference %.7f, Generator %s\n", level (u), level (v), off, param (*fresh2, "Generator")->getCurrentValueAsText().toRawUTF8()); check (off < 1.0e-5, "0.1.1 project: sounds as before");
+    }
+    set (*p, "Generator", 0); settle();      // from here on the phase 0 pattern, as in 0.1.1
     const auto a = play (*p, 0, 4), b = play (*p, 0, 4);
     check (level (a) > 0.01 && good (a), "plays with the song"); check (a == b, "two runs are identical");
     const auto moved = play (*p, 32, 4); double diff = 0; for (size_t i = 0; i < a.size(); ++i) diff = jmax (diff, (double) std::abs (a[i] - moved[i]));
