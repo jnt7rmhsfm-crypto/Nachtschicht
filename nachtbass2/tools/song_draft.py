@@ -39,10 +39,14 @@ def sampler(folder):
     for k, (_, name, _, _) in LAYERS.items():
         f = glob.glob(f'{folder}/*{name}*.wav')[0]
         smp[k] = np.frombuffer(subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', f, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
-        smp[k] = smp[k] / np.sqrt(np.mean(smp[k][:int(.15 * SR)] ** 2))
+    return play(smp, SCORE, N, {k: v[2:] for k, v in LAYERS.items()})
+
+def play(smp, score, N, bends):
+    """Plays one-shots in C. bends: extra fall into the note per layer, semitones and time."""
+    smp = {k: x / np.sqrt(np.mean(x[:int(.15 * SR)] ** 2)) for k, x in smp.items()}
     out = np.zeros(N + SR)
-    for s, l, p, v, k in SCORE:
-        x, (_, _, env, t) = smp[k], LAYERS[k]; n = int(l * STEP * SR * .97); tt = np.arange(n) / SR
+    for s, l, p, v, k in score:
+        x, (env, t) = smp[k], bends[k]; n = int(l * STEP * SR * .97); tt = np.arange(n) / SR
         pos = np.cumsum(2 ** ((p + env * np.exp(-tt / t)) / 12))
         if k == 'pull':     # hold: loop eight periods from 90 ms on, crossfaded
             per = 8 * SR / 65.406; a = .09 * SR; over = pos > a + per; w = np.where(over, a + (pos - a) % per, pos); fade = np.clip((w - a) / (.03 * SR), 0, 1)
@@ -56,6 +60,7 @@ def sampler(folder):
     return np.stack([out, out], 1)
 
 def mix(x, path):
+    N = len(x); BARS = int(round(N / SR / STEP / 16))
     with tempfile.TemporaryDirectory() as d:
         h.BPM = BPM; h.write(f'{d}/b.wav', x); y = x * 10 ** ((-16.5 - level(f'{d}/b.wav')) / 20) + h.drums(N)
         t = np.arange(int(.05 * SR)) / SR; rim = .07 * np.sin(2 * np.pi * 1250 * t) * np.exp(-t / .009) * np.minimum(1, t / .0005)
