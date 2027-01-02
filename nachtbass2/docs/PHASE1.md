@@ -119,3 +119,9 @@ voice model 3 filter 0 sub 0.181 biss 0.322 drive 1 reso 0.306 fBase 48.2 fEnv 0
 ```
 
 Then three more around it (`easy.py` round 2): deeper, shorter, more open, each with its own groove.
+
+## Base bass plus accents (2 Jan 2027)
+
+Reference for the type: Kyle Watson remix of "Can I Ride", 130 BPM (measured 0 to 52 s and 96 to 111 s). Base from 22 s: one mono bass, root F#1, overtones 10 to 16 dB down that close within about 200 ms, no bend, notes of 2 to 3 steps between the kicks, moves to B1 and C2. From about 37 s short accents around 370 Hz on steps 4, 7 and 10 of each bar, a high stab once every four bars, a small fill at the bar end.
+
+Moreno: a base bass runs almost all the time, other bass sounds are the accents above it. `tools/accents.py`: four bars of our own base alone, then eight bars with accents (own notes, own sounds, nothing copied). Accents carry nothing below about 115 Hz. Base overtones are raised 5 dB offline, which equals a higher Biss level. The plugin has one voice and cannot play base and accents together yet.
