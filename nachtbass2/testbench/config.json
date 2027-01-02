@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "bpm": 126,
+  "key": "A minor",
+  "key_pc": 9,
+  "root_midi": 33,
+  "seed": 1,
+  "groove_version": 2,
+  "sample_rate": 48000,
+  "kick": {"source": "tools/hoertest.py drums()", "sound": "own synthesis, same in every test"},
+  "ducking": {"depth": 0.506, "beats": 0.42, "note": "same for every bass, the sounds themselves play without pump"},
+  "bass_level_db": -16.5,
+  "final_lufs": -17.0,
+  "tempo_tolerance_ms": 10
+}

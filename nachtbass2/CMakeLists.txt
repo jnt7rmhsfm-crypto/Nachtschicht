@@ -33,6 +33,8 @@ target_include_directories(nb2_core_tests PRIVATE ../bass/Source)        # v5 pr
 find_package(Threads REQUIRED)
 target_link_libraries(nb2_core_tests PRIVATE nb2core nb2sst Threads::Threads)
 add_test(NAME core COMMAND nb2_core_tests)
+add_executable(nb2_bench tools/bench.cpp)                                 # reference test bench, see docs/TESTBENCH.md
+target_link_libraries(nb2_bench PRIVATE nb2core nb2sst)
 add_executable(nb2_render tools/render.cpp)                               # offline: level match and blind test
 target_link_libraries(nb2_render PRIVATE nb2core nb2sst)
 

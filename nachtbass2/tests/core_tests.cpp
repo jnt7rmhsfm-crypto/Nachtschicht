@@ -7,6 +7,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include "Compatibility.h"
 #include "Engine.h"
 #include "Generator.h"
 #include "MidiFile.h"
@@ -466,6 +467,8 @@ static void techHouse()
     }
     printf ("      highest peak of the 12 combinations %.1f dBFS\n", db (peak));
     check (clean && peak < 0.8, "sounds: 12 combinations stay below the limiter"); check (sum, "sounds: foundation and accents are two separate voices"); check (loud, "sounds: both voices audible"); check (blocks, "sounds: same with another block size");
+    bool table = std::size (compatibility) == patches().size(); for (auto& row : compatibility) for (auto& m : row) table &= (m.fit == Fit::Adapted) == (m.repair[0] != 0);
+    check (table, "compatibility: one entry per sound and family, every Adapted names its repair");
     bool extreme = true;
     for (auto& s : patches()) for (float cut : { 0.0f, 0.85f, 1.0f }) for (double sr : { 44100.0, 96000.0 })
     { Params a = s.foundation, b = s.accent; a.cutoff = b.cutoff = cut; a.reso = b.reso = 1; for (float x : playGroove (TechHouse::make (1, 1).roles[Fill], a, &b, 0.18f, 64, sr)) extreme &= std::isfinite (x) && std::abs (x) <= 1; }

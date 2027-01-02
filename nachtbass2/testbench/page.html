@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Tech House Hörtest</title>
+<meta name="claude:search" content="Hörtest für Tech-House-Bässe mit Bewertungsbogen. Man wählt Groove, Teil und Sound, hört sie mit demselben Kick und gleicher Lautstärke und bewertet Patterns und Sounds getrennt mit Gut, Geht oder Schlecht. Dunkle Oberfläche mit grüner Notenansicht, ähnlich einem Step-Sequencer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#17191b;--plate:#222628;--line:#3a4043;--ink:#e6ebe8;--dim:#a3ada9;--green:#58d68d;--amber:#e5b057}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:20px 16px 40px}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:700}p{margin:0;color:var(--dim);max-width:66ch}
+h2{font-size:15px;font-weight:500;color:var(--dim);margin:20px 0 8px}
+canvas{display:block;width:100%;height:250px;background:var(--plate);border-radius:8px;cursor:pointer;margin-top:18px}
+.row{display:grid;gap:8px}.four{grid-template-columns:repeat(4,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+button{font:inherit;font-weight:500;color:var(--ink);background:var(--plate);border:1px solid var(--line);border-radius:8px;min-height:52px;padding:6px 8px;cursor:pointer;line-height:1.2}
+button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#12201a}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;margin-top:10px}#play{background:var(--green);color:#12201a;border-color:var(--green);font-size:20px;font-weight:700;min-height:60px}
+#a[aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#241a06}
+#note{min-height:24px;margin-top:10px}
+@media(max-width:620px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.play{grid-template-columns:minmax(0,1fr)}.five{grid-template-columns:repeat(3,minmax(0,1fr))}canvas{height:210px}}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:26px}.card{background:var(--plate);border-radius:10px;padding:16px}.card h2{margin:0;font-size:19px;font-weight:700;color:var(--ink)}.card button{background:var(--bg);min-height:44px;font-size:15px}.card button[aria-pressed=true]{background:var(--green)}
+.card button[data-v=Geht][aria-pressed=true]{background:var(--amber);border-color:var(--amber);color:#241a06}.card button[data-v=Schlecht][aria-pressed=true]{background:#e8786a;border-color:#e8786a;color:#2a0d09}
+.crit{margin-top:12px}.crit span{display:block;font-size:15px;margin-bottom:5px}textarea{width:100%;margin-top:14px;min-height:64px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}label{display:block;margin-top:14px;font-size:15px;color:var(--dim)}label textarea{margin-top:5px}#state{margin-top:14px;min-height:24px}
+@media(max-width:620px){.cards{grid-template-columns:minmax(0,1fr)}}</style></head><body><main>
+<h1>Tech House Hörtest</h1>
+<p>Hör zu, schalte um und bewerte unten. Patterns und Sounds werden getrennt bewertet, du kannst jederzeit aufhören und später weitermachen. 126 BPM, A-Moll, gleicher Kick, alle gleich laut.</p>
+<canvas id="view" tabindex="0" role="img" aria-label="Noten des gewählten Grooves, antippen springt an die Stelle"></canvas>
+<div class="play"><button id="play">Abspielen</button><div class="row three" id="layers"><button id="k" aria-pressed="true">Kick</button><button id="f" aria-pressed="true">Grundbass</button><button id="a" aria-pressed="true">Akzente</button></div></div>
+<p id="note" role="status"></p>
+<h2>Groove</h2><div class="row four" id="groove"></div>
+<h2>Sound</h2><div class="row three" id="sound"></div>
+<h2>Teil in Schleife</h2><div class="row five" id="part"></div>
+<div class="cards"><section class="card" id="pc"></section><section class="card" id="sc"></section></div><p id="state" role="status">Bewertungen werden geladen …</p></main><script>
+{
+const $=i=>document.getElementById(i),sel={groove:0,sound:0,part:1},on={k:true,f:true,a:true};let info,ctx,playing=[],began=0,from=0,running=false,token=0;const files={};
+const note=t=>$('note').textContent=t||'';
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+function row(id,names){names.forEach((t,i)=>{const b=el('button',{textContent:t,ariaPressed:String(i===sel[id])});b.onclick=()=>{const p=where();keep();sel[id]=i;[...$(id).children].forEach((c,j)=>c.ariaPressed=String(j===i));draw();cards();if(running)start(p);else from=p};$(id).append(b)})}
+for(const k in on)$(k).onclick=()=>{on[k]=!on[k];$(k).ariaPressed=String(on[k]);for(const p of playing)if(p.kind===k)p.gain.gain.setTargetAtTime(on[k]?1:0,ctx.currentTime,.008)};
+const range=()=>{const q=info.seconds/4;return sel.part?[(sel.part-1)*q,sel.part*q]:[0,info.seconds]};
+const wrap=(p,[a,b])=>a+(((p-a)%(b-a))+(b-a))%(b-a);
+function where(){if(!info)return 0;const r=range();return running?wrap(from+ctx.currentTime-began,r):wrap(from,r)}
+function load(n){return files[n]||=fetch('a/'+n+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).catch(e=>{delete files[n];throw e})}
+async function start(pos){
+  const mine=++token,S=info.sounds[sel.sound],id=S.id+'g'+sel.groove,asked=ctx.currentTime;if(!files[id+'f'])note('Lädt …');
+  let b;try{b=await Promise.all([load('kick'),load(id+'f'),S.accents?load(id+'a'):null])}catch(e){if(mine===token)note('Die Datei konnte nicht geladen werden. Bitte nochmals tippen.');return}
+  if(mine!==token)return;note(S.accents?'':'Dieser Sound hat nur einen Grundbass.');const t=ctx.currentTime+.03,r=range(),p=wrap(pos+(playing.length?t-asked:0),r);
+  for(const o of playing){o.gain.gain.setTargetAtTime(0,t,.004);o.src.stop(t+.05)}
+  playing=['k','f','a'].flatMap((kind,i)=>{if(!b[i])return[];const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=b[i];src.loop=true;src.loopStart=info.pad+r[0];src.loopEnd=info.pad+r[1];gain.gain.setValueAtTime(0,t);gain.gain.setTargetAtTime(on[kind]?1:0,t,.003);src.connect(gain).connect(ctx.destination);src.start(t,info.pad+p);return[{kind,src,gain}]});
+  began=t;from=p;running=true;$('play').textContent='Stopp';
+}
+function stop(){from=where();token++;running=false;for(const o of playing){o.gain.gain.setTargetAtTime(0,ctx.currentTime,.006);o.src.stop(ctx.currentTime+.06)}playing=[];$('play').textContent='Abspielen'}
+$('play').onclick=()=>{if(!info)return;ctx||=new(window.AudioContext||webkitAudioContext)();ctx.resume();running?stop():start(where())};
+const c=$('view'),g=c.getContext('2d'),lines=()=>c.clientWidth<700?4:2;
+function draw(){
+  if(!info)return;const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(c.width!==(w*d|0)||c.height!==(h*d|0)){c.width=w*d|0;c.height=h*d|0}g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+  const L=lines(),per=4/L,N=info.grooves[sel.groove].notes,m=10,top=22,H=(h-8)/L,W=(w-2*m)/per,r=range(),now=where(),sec=info.seconds/4;g.font='500 13px "Space Grotesk",sans-serif';
+  for(let i=0;i<4;i++){
+    const x0=m+(i%per)*W,y0=6+(i/per|0)*H,act=i*sec>=r[0]-.001&&i*sec<r[1]-.001,nh=(H-top-4)/27;g.globalAlpha=act?1:.28;
+    g.fillStyle='#a3ada9';g.fillText('ABCD'[i],x0+4,y0+13);g.strokeStyle='#3a4043';g.beginPath();for(let b=0;b<8;b++){const x=Math.round(x0+b*W/8)+.5;g.moveTo(x,y0+(b%4?top:4));g.lineTo(x,y0+H-4)}g.stroke();
+    for(const[a,b,semi,vel,layer]of N){if(a<i*7680||a>=(i+1)*7680)continue;g.globalAlpha=(act?1:.28)*(.35+.65*vel/127);g.fillStyle=layer?'#e5b057':'#58d68d';g.fillRect(x0+(a/7680-i)*W,y0+H-4-(semi+8)*nh,Math.max(2.5,(b-a)/7680*W),Math.max(4,nh*2))}
+    g.globalAlpha=1;if(now>=i*sec&&now<(i+1)*sec){g.fillStyle='#fff';g.fillRect(x0+(now/sec-i)*W-1,y0+2,2,H-6)}
+  }
+}
+c.onclick=e=>{if(!info)return;const b=c.getBoundingClientRect(),L=lines(),per=4/L,i=Math.min(L-1,(e.clientY-b.top)/b.height*L|0)*per+Math.max(0,Math.min(per-.001,(e.clientX-b.left-10)/(b.width-20)*per)),p=wrap(i*info.seconds/4,range());if(running)start(p);else{from=p;draw()}};
+c.onkeydown=e=>{if(e.key===' '){e.preventDefault();$('play').click()}};
+
+/* ratings: one document per pattern and per sound, written only after the stored ones were read */
+const docs={},chain={};let db=null,ready=false;const say=t=>$('state').textContent=t;
+function count(){const full=(k,n)=>Object.entries(docs).filter(([i,d])=>i.startsWith(k)&&Object.keys(d.ratings||{}).length>=n).length;if(ready)say(`Bewertet: ${full('p-',info.pattern_criteria.length)} von 16 Patterns, ${full('s-',info.sound_criteria.length)} von ${info.sounds.length} Sounds. Alles ist gespeichert.`)}
+function save(id){if(!ready)return;const body=JSON.parse(JSON.stringify(docs[id]));say('Speichert …');chain[id]=(chain[id]||Promise.resolve()).then(()=>db.doc('hoerfeedback/'+id).set(body)).then(count).catch(()=>say('Nicht gespeichert. Bitte prüfe die Verbindung und tippe nochmals.'))}
+const timers={};function keep(){for(const id in timers){clearTimeout(timers[id]);delete timers[id];save(id)}}
+function card(box,id,title,crit,extra){
+  const head=el('h2',{textContent:title});if(!id){box.replaceChildren(head,el('p',{textContent:'Wähle oben A, B, C oder D, dann kannst du diesen Teil bewerten.'}));return}
+  const d=()=>docs[id]||={ratings:{},...extra},parts=crit.map(k=>{const r=el('div',{className:'row three'});for(const v of['Gut','Geht','Schlecht']){const b=el('button',{textContent:v,disabled:!ready,ariaPressed:String(docs[id]?.ratings?.[k]===v)});b.dataset.v=v;b.onclick=()=>{const q=d().ratings||(d().ratings={});if(q[k]===v)delete q[k];else q[k]=v;[...r.children].forEach(x=>x.ariaPressed=String(q[k]===x.dataset.v));save(id)};r.append(b)}r.role='group';r.ariaLabel=k;return el('div',{className:'crit'},el('span',{textContent:k}),r)});
+  const t=el('textarea',{value:docs[id]?.note||'',disabled:!ready});t.oninput=()=>{d().note=t.value;clearTimeout(timers[id]);timers[id]=setTimeout(()=>{delete timers[id];save(id)},700)};
+  box.replaceChildren(head,...parts,el('label',{},'Notiz',t))}
+function cards(){if(!info)return;const P='ABCD'[sel.part-1],S=info.sounds[sel.sound];card($('pc'),P&&'p-'+sel.groove+'-'+P,'Pattern: '+info.grooves[sel.groove].family+(P?' '+P:''),info.pattern_criteria,{});card($('sc'),'s-'+S.key.replace(/[^A-Za-z0-9]+/g,'_'),'Sound: '+S.name,info.sound_criteria,{key:S.key})}
+async function connect(){
+  db=await (window.claude?.use?.('db')??null);if(!db){say('Die Bewertung kann hier nicht gespeichert werden. Öffne die Seite auf claude.ai, oder schreib mir dein Urteil im Chat.');return}
+  const t=setTimeout(()=>say('Das Laden dauert länger als sonst …'),10000);
+  try{const s=await db.collection('hoerfeedback').get();for(const d of s.docs)docs[d.id]=JSON.parse(JSON.stringify(d.data()));ready=true;cards();count()}catch(e){say('Die Bewertungen konnten nicht geladen werden. Bitte lade die Seite neu.')}clearTimeout(t)
+}
+addEventListener('pagehide',keep);
+const ro=new ResizeObserver(draw);ro.observe(c);(function tick(){if(running)draw();requestAnimationFrame(tick)})();
+fetch('seite.json').then(r=>r.json()).then(j=>{info=j;row('groove',j.grooves.map((x,i)=>i+1+' '+x.family));row('sound',j.sounds.map((x,i)=>i+1+' '+x.name));row('part',['Alles','A Main','B Response','C Variation','D Fill']);draw();cards();connect()}).catch(()=>note('Die Seite konnte nicht geladen werden. Bitte neu laden.'));
+}
+</script></body></html>
