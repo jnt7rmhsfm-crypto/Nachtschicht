@@ -108,3 +108,5 @@ Moreno's answer to the rebuilt sounds: "starrrk". Then: "du must andere charakte
 ## Sounds, third round (2 Jan 2027)
 
 Page "NACHTBASS Sounds 3": six drafts of eight bars. Ten own sounds with their own characters (`tools/recipes.py`: hollow wood, "wow", opening upwards, hollow growl, small bell; muted string, beating, octave drop, sub with knock, drawbars). `fit.cpp` found one-voice engine settings for each (0.9 to 4.2 dB from the recipe, sub with knock 6.4). Distance of the rendered sounds to the nearest of the five one-shots: 7.2 to 15.1 dB, the rebuilt ones were at 1.7 to 3.3. `tools/six.py` plays them as one-shots, like draft 4 A: 01 and 02 with that groove, 03 to 06 with four related grooves. Not judged by ear by Claude.
+
+Result of round three: not liked ("viel zu kompliziert", wants easygoing basses). Next: three plain drafts (`tools/easy.py`), one round one-voice sound each, few notes, light swing.
