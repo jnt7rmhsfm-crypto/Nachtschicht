@@ -35,7 +35,7 @@ Von Hand geschriebene Motive (`core/TechHouse.h`). Der Seed wählt nur zwischen 
 
 Teile sind zwei Takte lang und werden zu 16 Takten gereiht (zum Beispiel ABACABAD). Seed 1 ist vor dem Rendern festgelegt worden, Seed 2 und 3 liegen vollständig daneben. Welche Entscheidungen ein Seed getroffen hat, steht in `grooves.json`.
 
-## Plugin 0.2.0 "Nachtbass Studio"
+## Plugin 0.2.1 "Nachtbass Studio"
 
 Gleiche Identität wie 0.1.1 (Nbs2), also neben v4. Neu: Generate, Seed, Back, Groove, Sound, Teil, Moll/Dur, Pattern-Ansicht, Regler Cutoff, Accents, Extra swing, Pump, Volume, Preview ohne laufenden Song, MIDI ziehen oder speichern, WAV speichern. Die alten Parameter sind alle noch da, neue stehen am Ende. Projekte aus 0.1.1 laden mit ausgeschaltetem Generator und klingen wie vorher.
 
@@ -49,7 +49,7 @@ Gleiche Identität wie 0.1.1 (Nbs2), also neben v4. Neu: Generate, Seed, Back, G
 - 12 Kombinationen: Spitze höchstens -6,1 dBFS, zwei unabhängige Stimmen, unabhängig von der Blockgrösse
 - Cutoff 0, 85, 100 % bei voller Resonanz bleibt endlich (der Filterfehler aus v5 tritt hier nicht auf)
 - 120 Soundwechsel und ein Groovewechsel im Lauf: kein Speicherzugriff im Audio-Thread, nichts kaputt
-- Echtes Projekt aus 0.1.1 in 0.2.0: alle Parameter gleich, Audio gleich bis 0,0000004
+- Echtes Projekt aus 0.1.1 in 0.2.1: alle Parameter gleich, Audio gleich bis 0,0000004
 
 Lautheit der 91 Dateien mit Kick: -17,0 bis -16,7 LUFS, höchste Spitze -0,8 dBFS. Nur Bass: -20,0 bis -19,6 LUFS.
 
